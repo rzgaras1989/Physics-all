@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<defs>
+<linearGradient id="a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#12d39b"/><stop offset=".55" stop-color="#0e9f8a"/><stop offset="1" stop-color="#6d5dfc"/></linearGradient>
+<radialGradient id="b" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#fff3c4"/><stop offset="1" stop-color="#ffd166" stop-opacity="0"/></radialGradient>
+<radialGradient id="c" cx=".3" cy=".2" r=".9"><stop offset="0" stop-color="#ffffff" stop-opacity=".35"/><stop offset=".6" stop-color="#ffffff" stop-opacity="0"/></radialGradient>
+<linearGradient id="d" x1="0" x2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e6fff6"/></linearGradient>
+</defs>
+<rect width="512" height="512" rx="116" fill="url(#a)"/>
+<rect width="512" height="512" rx="116" fill="url(#c)"/>
+<g fill="none" stroke="url(#d)" stroke-width="17" stroke-linecap="round">
+<ellipse cx="256" cy="256" rx="170" ry="64"/>
+<ellipse cx="256" cy="256" rx="170" ry="64" transform="rotate(60 256 256)"/>
+<ellipse cx="256" cy="256" rx="170" ry="64" transform="rotate(-60 256 256)"/>
+</g>
+<circle cx="256" cy="256" r="74" fill="url(#b)"/>
+<circle cx="256" cy="256" r="34" fill="#fff"/>
+<circle cx="426" cy="256" r="22" fill="#ffd166" stroke="#fff" stroke-width="7"/>
+<circle cx="171" cy="108" r="17" fill="#fff"/>
+<circle cx="171" cy="404" r="17" fill="#fff"/>
+</svg>

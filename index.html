@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ckb" dir="rtl" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>فیزیا — م. ڕزگار سعید</title>
+<meta name="description" content="کتێبی فیزیای پۆلەکانی 10، 11 و 12 بە شێوەیەکی کارلێککار — Rawen Group">
+<meta name="theme-color" content="#03110d">
+<meta name="color-scheme" content="dark light">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="فیزیا">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="assets/fonts/vazirmatn-arabic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/stix-two-math.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/css/app.css">
+<script>
+  // apply saved theme before first paint (avoid flash)
+  try { var s = JSON.parse(localStorage.getItem('pa.set') || '{}'); document.documentElement.dataset.theme = s.theme || 'dark'; } catch (e) {}
+</script>
+</head>
+<body>
+<canvas id="fx" aria-hidden="true"></canvas>
+<div id="app"></div>
+<div id="boot"><div class="boot-logo"><svg viewBox="0 0 120 120"><defs><linearGradient id="bl1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#19d39a"/><stop offset="1" stop-color="#6d5dfc"/></linearGradient></defs><rect x="4" y="4" width="112" height="112" rx="30" fill="url(#bl1)"/><g fill="none" stroke="#fff" stroke-width="4"><ellipse cx="60" cy="60" rx="40" ry="15"/><ellipse cx="60" cy="60" rx="40" ry="15" transform="rotate(60 60 60)"/><ellipse cx="60" cy="60" rx="40" ry="15" transform="rotate(-60 60 60)"/></g><circle cx="60" cy="60" r="9" fill="#fff"/></svg></div></div>
+<noscript><p style="padding:20px;text-align:center">تکایە JavaScript چالاک بکە.</p></noscript>
+<script type="module" src="assets/js/app.js"></script>
+</body>
+</html>
