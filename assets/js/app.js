@@ -378,7 +378,7 @@ function buildReader() {
       </div></div>
       <div class="rd-prog"><i></i></div>
     </main>
-    <aside class="drawer glass"><h3>${icon('toc')} ناوەڕۆکی بەش</h3><div class="toc-list scroll"></div></aside>
+    <aside class="drawer glass"><h3>${icon('toc')} ناوەڕۆکی بەش<button class="ibtn dr-x" aria-label="داخستن">${icon('close')}</button></h3><div class="toc-list scroll"></div></aside>
     <div class="scrim"></div>
   </section>`);
   const scroller = $('.rd-scroll', el), paper = $('.paper', el);
@@ -388,8 +388,16 @@ function buildReader() {
   });
   $('.scrim', el).onclick = () => toggleDrawer(false);
   paper.addEventListener('click', (e) => {
+    if (document.body.classList.contains('editing') || R.reveal?.on) return;
     const img = e.target.closest('.b-img img');
-    if (img?.src && !document.body.classList.contains('editing') && !(R.reveal?.on)) lightbox(img.src);
+    if (img?.src) { lightbox(img.src); return; }
+    const sv = e.target.closest('.b-svg');
+    if (sv) {
+      const fig = sv.cloneNode(true);
+      const m = modal({ title: '', body: fig, wide: true });
+      m.el.querySelector('.sheet').classList.add('svg-zoom');
+      fig.addEventListener('click', () => fig.classList.toggle('big'));
+    }
   });
   scroller.addEventListener('scroll', () => {
     const max = scroller.scrollHeight - scroller.clientHeight;
@@ -410,6 +418,7 @@ function buildReader() {
 function toggleDrawer(v) {
   const el = screens.reader;
   const d = $('.drawer', el);
+  if (!d.dataset.wired) { d.dataset.wired = 1; $('.dr-x', d).onclick = () => toggleDrawer(false); }
   const on = v ?? !d.classList.contains('on');
   d.classList.toggle('on', on);
   $('.scrim', el).classList.toggle('on', on);

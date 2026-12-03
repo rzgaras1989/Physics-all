@@ -80,7 +80,7 @@ export function renderBlock(b, ctx) {
     }
     case 'grp': {
       el = document.createElement('div');
-      el.className = 'b-grp';
+      el.className = 'b-grp' + (b.cls ? ' ' + b.cls : '');
       kidsInto(el, b.kids, ctx);
       break;
     }

@@ -8,6 +8,8 @@ JSON payloads are gzip-compressed before encryption.
 """
 import base64, glob, gzip, hashlib, json, os, re, sys
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import patches
 
 out_dir, app_dir = sys.argv[1], sys.argv[2]
 key = base64.b64decode(os.environ['PA_KEY'])
@@ -32,12 +34,22 @@ os.makedirs(f'{app_dir}/m', exist_ok=True)
 for f in glob.glob(f'{app_dir}/c/*.bin') + glob.glob(f'{app_dir}/m/*.bin'):
     os.remove(f)
 
+used = set()
 sections = []
 digest = hashlib.sha256()
 files = sorted(glob.glob(f'{out_dir}/s*.json'), key=lambda p: int(re.findall(r'\d+', os.path.basename(p))[0]))
 for i, p in enumerate(files, 1):
     sid = os.path.basename(p)[:-5]
     d = json.load(open(p))
+    d['blocks'], replaced = patches.apply(d['blocks'])
+    if replaced: print('  patched', sid, ' '.join(replaced))
+    def media_of(arr):
+        for b in arr:
+            if b.get('t') == 'img' and b.get('m'): used.add(b['m'])
+            media_of(b.get('kids', []))
+            for row in b.get('rows', []) or []:
+                for c in row: media_of(c.get('kids', []))
+    media_of(d['blocks'])
     first = d['blocks'][0]
     kick, title = '', ''
     if first.get('t') == 'box' and len(first.get('kids', [])) >= 2:
@@ -50,7 +62,7 @@ for i, p in enumerate(files, 1):
                      'ord': i, 'blocks': len(d['blocks']), 'imgs': len(d.get('media', []))})
     blob = enc(gz({'blocks': d['blocks'], 'toc': d['toc']}))
     open(f'{app_dir}/c/{sid}.bin', 'wb').write(blob)
-    digest.update(open(p, 'rb').read())
+    digest.update(json.dumps(d['blocks'], ensure_ascii=False).encode())
 
 idx = {'v': 1, 'sections': sections}
 open(f'{app_dir}/c/index.bin', 'wb').write(enc(gz(idx)))
@@ -59,6 +71,8 @@ digest.update(json.dumps(idx, ensure_ascii=False).encode())
 n = 0
 for p in sorted(glob.glob(f'{out_dir}/media/*.webp')):
     name = os.path.basename(p)[:-5]
+    if name not in used:
+        continue
     raw = open(p, 'rb').read()
     open(f'{app_dir}/m/{name}.bin', 'wb').write(enc(raw))
     digest.update(raw)
