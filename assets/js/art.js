@@ -1,6 +1,6 @@
 // Hand-made SVG illustrations (logo + grade cards). Animated with SMIL so they work offline everywhere.
 export const LOGO = `<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
-<defs><linearGradient id="lg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#19d39a"/><stop offset="1" stop-color="#6d5dfc"/></linearGradient>
+<defs><linearGradient id="lg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5b9bff"/><stop offset="1" stop-color="#1c3a8a"/></linearGradient>
 <radialGradient id="lg2" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#ffe08a"/></radialGradient></defs>
 <rect x="4" y="4" width="112" height="112" rx="30" fill="url(#lg1)"/>
 <g fill="none" stroke="#fff" stroke-width="4" opacity=".95">

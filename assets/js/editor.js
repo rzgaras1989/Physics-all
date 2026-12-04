@@ -91,7 +91,6 @@ async function save(op, target, block, editId) {
   await A('pa_admin_edit', { p_section: api.id, p_op: op, p_target: target, p_data: block ? { block } : {}, p_id: editId || null });
   await fetchEdits(true);
   await api.rerender();
-  api.rebuildReveal();
 }
 
 async function action(k, blk) {

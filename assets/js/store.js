@@ -31,7 +31,7 @@ export function authArgs() {
 }
 
 // ---------------------------------------------------------------- settings
-const DEF = { theme: 'dark', fs: 19, font: 'vazir', rv: 'wipe', seenInstall: false };
+const DEF = { theme: 'light', fs: 19, font: 'vazir', ptrColor: '#e11d48', ptrSize: 'm', seenInstall: false };
 export const settings = {
   all() { return { ...DEF, ...LS.get('pa.set', {}) }; },
   get(k) { return this.all()[k]; },
@@ -44,7 +44,7 @@ export function applySettings() {
   root.style.setProperty('--fs', s.fs + 'px');
   const fonts = { vazir: '"Vazirmatn",sans-serif', naskh: '"Naskh","Vazirmatn",serif', kufi: '"Kufi","Vazirmatn",sans-serif' };
   root.style.setProperty('--kfont', fonts[s.font] || fonts.vazir);
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content', s.theme === 'dark' ? '#03110d' : '#eaf1ee');
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', s.theme === 'dark' ? '#0b1a45' : '#102a6b');
 }
 
 // ---------------------------------------------------------------- crypto
@@ -132,6 +132,7 @@ export function loadImage(img, name) {
 }
 
 // ---------------------------------------------------------------- admin edits
+// `ev` is a server-side version number bumped on every admin change; when it moves we refetch.
 let editsCache = null;
 export async function fetchEdits(force = false) {
   if (editsCache && !force) return editsCache;
@@ -143,6 +144,7 @@ export async function fetchEdits(force = false) {
   }
   return editsCache;
 }
+export function localEv() { return +(cachedEdits().ev || cachedEdits().v || 0); }
 export function cachedEdits() { return editsCache || LS.get('pa.edits', { edits: [], sections: [] }); }
 
 // Apply edits (insert / replace / delete) to a cloned block tree.

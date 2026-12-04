@@ -1,0 +1,55 @@
+# Saves every change from Supabase (edits, new sections, student codes, content images) into the
+# "backup" branch of this repository. The file is AES-256 encrypted inside the database, so the public
+# repo only ever holds ciphertext; the key is shown to the admin in the app (ڕێکخستنەکان ← Supabase و GitHub).
+# Runs every hour and commits only when something changed.
+name: backup
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: backup
+  cancel-in-progress: false
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: fetch encrypted backup from Supabase
+        id: get
+        run: |
+          set -e
+          for i in 1 2 3; do
+            curl -fsS -m 60 -X POST "https://mmawkcxdaprlbnebajte.supabase.co/rest/v1/rpc/pa_backup" \
+              -H "apikey: sb_publishable_aj8bvotHB80CTDcAqJsuZw_RlRyDM3Y" \
+              -H "Content-Type: application/json" -d '{"p_src":"github"}' -o /tmp/b.json && break
+            sleep 20
+          done
+          if [ "$(jq -r .ok /tmp/b.json)" != "true" ]; then echo "skip: $(cat /tmp/b.json)"; echo "go=0" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "go=1" >> "$GITHUB_OUTPUT"
+      - name: commit to the backup branch when it changed
+        if: steps.get.outputs.go == '1'
+        run: |
+          set -e
+          git config user.name "physics-all-backup"
+          git config user.email "actions@users.noreply.github.com"
+          if git fetch -q --depth 1 origin backup 2>/dev/null; then
+            git checkout -q -B backup FETCH_HEAD
+          else
+            git checkout -q --orphan backup
+            git rm -rq --cached . || true
+            find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          fi
+          new=$(jq -r .hash /tmp/b.json)
+          old=$(jq -r .hash backup-meta.json 2>/dev/null || echo none)
+          if [ "$new" = "$old" ]; then echo "no changes"; exit 0; fi
+          jq -r .data /tmp/b.json > physics-all-backup.b64
+          jq 'del(.data,.ok)' /tmp/b.json > backup-meta.json
+          printf '%s\n' "# پشتگیری فیزیا" "" "ئەم لقە بە خۆکاری لە Supabase ـەوە نوێ دەکرێتەوە (هەر کاتژمێرێک)." "فایلی physics-all-backup.b64 بە AES-256 نهێنی کراوە؛ بۆ گەڕاندنەوە لە ئەپدا: ڕێکخستنەکان ← Supabase و GitHub ← گەڕاندنەوە." > README.md
+          git add -A physics-all-backup.b64 backup-meta.json README.md
+          git commit -qm "backup $(jq -r .at backup-meta.json) — edits $(jq -r .edits backup-meta.json), codes $(jq -r .codes backup-meta.json)"
+          git push -q origin HEAD:backup

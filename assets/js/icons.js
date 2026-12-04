@@ -58,6 +58,17 @@ const P = {
   float: '<rect x="3" y="5" width="8" height="7" rx="1.5"/><path d="M14 6h7M14 10h7M3 15h18M3 19h18"/>',
   box: '<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M7.5 9.5h9M7.5 13.5h6"/>',
   pin: '<path d="M12 21s-7-6-7-11a7 7 0 0114 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+  pointer: '<path d="M5 3v15.5l4.2-3.9 3 6.6 3.3-1.5-3-6.5H18z"/>',
+  board: '<rect x="2.5" y="4" width="19" height="12.5" rx="2"/><path d="M12 16.5V20M8 21h8"/><path d="M6.5 12.5c1.5-3 3-3 4 0s2.5 3 4-1"/>',
+  dots: '<circle cx="12" cy="5" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="19" r="1.3" fill="currentColor"/>',
+  cloud: '<path d="M7 18h10.5a4 4 0 00.6-8A6 6 0 006.4 9.2 4.5 4.5 0 007 18z"/><path d="M9.5 13.5l2 2 3.5-3.5"/>',
+  upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/>',
+  eraser: '<path d="M8 20h12"/><path d="M4.3 15.3l9.9-9.9a2 2 0 012.8 0l2.6 2.6a2 2 0 010 2.8L12 18.4a2 2 0 01-1.4.6H8z"/><path d="M9 10.6l5.4 5.4"/>',
+  pen: '<path d="M4 20l1.2-4.6L16.6 4a2 2 0 012.8 0l.6.6a2 2 0 010 2.8L8.6 18.8z"/><path d="M14.5 6l3.5 3.5"/>',
+  undo: '<path d="M15 8H8.5a4.5 4.5 0 000 9H17"/><path d="M12 4l-4 4 4 4"/>',
+  redo: '<path d="M9 8h6.5a4.5 4.5 0 010 9H7"/><path d="M12 4l4 4-4 4"/>',
+  shrink: '<path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/>',
+  github: '<path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 00-1.3-3.2 4.2 4.2 0 00-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 00-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 00-.1 3.2A4.6 4.6 0 004 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/>',
 };
 export function icon(name, cls = '') {
   return `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ''}</svg>`;

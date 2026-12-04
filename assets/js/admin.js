@@ -1,202 +1,250 @@
-// Teacher (admin) dashboard: stats, access codes, devices, messages, content sections, security.
+// Teacher panels opened from Settings: student codes, stats, sections/edits, Supabase+GitHub sync & backup, password.
+// Every action is sent to Supabase at once — there is no "save" step. Each change bumps the server version,
+// so all phones refresh by themselves, and GitHub keeps an hourly encrypted copy (branch "backup").
 import { icon } from './icons.js';
 import { rpc } from './api.js';
-import { $, $$, h, esc, modal, toast, confirmBox, fmtTime } from './ui.js';
-import { session, contentIndex, cachedEdits, fetchEdits } from './store.js';
+import { $, $$, h, esc, modal, toast, confirmBox, promptBox, fmtTime } from './ui.js';
+import { session, contentIndex, cachedEdits, fetchEdits, localEv } from './store.js';
 import { GRADE_NAMES } from './art.js';
 
 const tok = () => session.get().token;
 const A = (fn, args = {}) => rpc(fn, { p_token: tok(), ...args });
+const REPO = 'rzgaras1989/Physics-all';
+const RAW_BACKUP = `https://raw.githubusercontent.com/${REPO}/backup/physics-all-backup.b64`;
 let ctx = null;
 
-const TABS = [
-  ['dash', 'stats', 'داشبۆرد'],
-  ['codes', 'key', 'کۆدەکان'],
-  ['chat', 'chat', 'نامەکان'],
-  ['content', 'layers', 'ناوەڕۆک'],
-  ['sec', 'lock', 'ئاسایش'],
-];
+const PANELS = { codes, stats, content, sync, sec };
+const TITLES = { codes: 'کۆدی قوتابیان', stats: 'ئامار', content: 'بەش و دەستکارییەکان', sync: 'Supabase و GitHub', sec: 'وشەی نهێنی' };
 
-export function buildAdmin(c) {
+export function openPanel(name, c) {
   ctx = c;
-  const el = h(`<section>
-    <header class="topbar">
-      <button class="ibtn back" title="گەڕانەوە">${icon('back')}</button>
-      <div class="title">${icon('shield')}<div>بەڕێوەبردن<small>تەنها مامۆستا دەیبینێت</small></div></div>
-      <span class="spacer"></span>
-      <button class="ibtn chatb" title="نامەکان">${icon('chat')}<span class="badge-dot"></span></button>
-      <button class="ibtn setb" title="ڕێکخستنەکان">${icon('gear')}</button>
-    </header>
-    <nav class="adm-tabs">${TABS.map(([k, ic, l]) => `<button data-t="${k}">${icon(ic)}${l}</button>`).join('')}</nav>
-    <div class="scroll" style="flex:1"><div class="adm-body"></div></div>
-  </section>`);
-  $('.back', el).onclick = c.back;
-  $('.setb', el).onclick = c.openSettings;
-  $('.chatb', el).onclick = () => import('./chat.js').then((m) => m.openAdminChat());
-  $('.adm-tabs', el).addEventListener('click', (e) => {
-    const t = e.target.closest('[data-t]')?.dataset.t;
-    if (t === 'chat') { import('./chat.js').then((m) => m.openAdminChat()); return; }
-    if (t) tab(el, t);
-  });
-  return el;
-}
-export function showAdmin(el) { tab(el, el.dataset.tab || 'dash'); }
-
-function tab(el, t) {
-  el.dataset.tab = t;
-  $$('.adm-tabs button', el).forEach((b) => b.classList.toggle('on', b.dataset.t === t));
-  const body = $('.adm-body', el);
-  body.innerHTML = '<div class="empty-note"><div class="spin"></div></div>';
-  ({ dash, codes, content, sec })[t](body).catch((ex) => {
+  const body = h('<div class="panel"><div class="empty-note"><div class="spin"></div></div></div>');
+  const m = modal({ title: TITLES[name], body, wide: true });
+  m.el.querySelector('.sheet').classList.add('panel-sheet');
+  const run = () => PANELS[name](body, m).catch((ex) => {
     console.error(ex);
-    body.innerHTML = `<div class="empty-note">${icon('refresh')}<p>نەتوانرا زانیارییەکان بهێنرێن. ئینتەرنێتەکەت بپشکنە.</p></div>`;
+    body.innerHTML = `<div class="empty-note">${icon('refresh')}<p>نەتوانرا زانیارییەکان بهێنرێن. ئینتەرنێتەکەت بپشکنە.</p><button class="btn sm again">دووبارە</button></div>`;
+    $('.again', body).onclick = run;
   });
+  run();
+  return m;
 }
 
-// ---------------------------------------------------------------- dashboard
-async function dash(body) {
-  const [s, idx] = await Promise.all([A('pa_admin_stats'), contentIndex()]);
-  const names = Object.fromEntries(idx.sections.map((x) => [x.id, `${x.kicker} — ${x.title}`]));
-  for (const x of cachedEdits().sections || []) names[x.id] = names[x.id] || x.title;
-  ctx.setUnread(+s.unread || 0);
-  const card = (n, l, ic) => `<div class="stat">${icon(ic)}<b>${n ?? 0}</b><span>${l}</span></div>`;
-  const views = Object.entries(s.views || {}).sort((a, b) => b[1] - a[1]);
-  const maxV = Math.max(1, ...views.map((v) => v[1]));
-  body.innerHTML = `
-    <div class="cards">
-      ${card(s.codes, 'هەموو کۆدەکان', 'key')}${card(s.active, 'کۆدی چالاک', 'check')}
-      ${card(s.devices, 'ئامێری تۆمارکراو', 'device')}${card(s.online7, 'چالاک لە 7 ڕۆژدا', 'spark')}
-      ${card(s.today, 'قوتابیی ئەمڕۆ', 'users')}${card(s.unread, 'نامەی نەخوێندراو', 'chat')}
-      ${card(s.messages, 'هەموو نامەکان', 'send')}${card(s.edits, 'دەستکاریی ناوەڕۆک', 'edit')}
-    </div>
-    <div class="card"><h4>${icon('refresh')} بەئاگاهێشتنی سێرڤەر</h4><p class="muted" style="margin:0;line-height:1.9">هەر 3 ڕۆژ جارێک GitHub بە شێوەی خۆکار نامەیەک بۆ Supabase دەنێرێت تا داتابەیسەکە نەخەوێت.<br>دوایین نامە: <b dir="ltr">${s.heartbeat ? fmtTime(s.heartbeat) : '—'}</b></p></div>
-    <div class="card"><h4>${icon('book')} بینینی بەشەکان</h4>${views.length ? views.map(([k, n]) => `<div class="bar-row"><span>${esc(names[k] || k)}</span><i style="--p:${(n / maxV) * 100}%"></i><b>${n}</b></div>`).join('') : '<p class="muted">هێشتا هیچ بینینێک نییە</p>'}</div>
-    <div class="card"><h4>${icon('users')} دوایین چالاکییەکان</h4><div class="recent">${(s.recent || []).slice(0, 40).map((r) => `<div class="rec"><b>${esc(r.name || r.code)}</b><span>${r.kind === 'open' ? 'کردنەوەی ' + esc(names[r.detail] || r.detail) : esc(r.kind)}</span><time dir="ltr">${fmtTime(r.at)}</time></div>`).join('') || '<p class="muted">—</p>'}</div></div>`;
+function copy(t) {
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(t).then(() => toast('لەبەرگیرایەوە ✓'), () => fallbackCopy(t));
+  else fallbackCopy(t);
 }
+function fallbackCopy(t) {
+  const ta = h('<textarea style="position:fixed;opacity:0"></textarea>');
+  ta.value = t; document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); toast('لەبەرگیرایەوە ✓'); } catch { toast(t, 8000); }
+  ta.remove();
+}
+async function shareText(title, t) {
+  if (navigator.share) { try { await navigator.share({ title, text: t }); return; } catch (e) { if (e?.name === 'AbortError') return; } }
+  copy(t);
+}
+const saved = () => toast('پاشەکەوت کرا ✓ (Supabase)');
 
-// ---------------------------------------------------------------- codes
-const ALPH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-function genCode() {
-  const r = crypto.getRandomValues(new Uint32Array(6));
-  return 'PH-' + [...r].map((x) => ALPH[x % ALPH.length]).join('');
-}
+// ---------------------------------------------------------------- student codes
+const FILTERS = [['all', 'هەموو'], ['new', 'بەکارنەهاتوو'], ['used', 'بەکارهاتوو'], ['off', 'ڕاگیراو']];
 async function codes(body) {
-  const list = await A('pa_admin_codes');
+  let list = await A('pa_admin_codes');
+  let filter = 'all', q = '', mode = 'n';
   body.innerHTML = `
-    <div class="card"><div class="row" style="flex-wrap:wrap">
-      <h4 style="margin:0">${icon('key')} کۆدەکانی چوونەژوورەوە <span class="chip">${list.length}</span></h4><span class="spacer"></span>
-      <button class="btn sm add">${icon('plus')} کۆدی نوێ</button>
-      <button class="btn sm soft bulk">${icon('users')} کۆد بۆ پۆلێک</button>
-      <button class="btn sm ghost cp">${icon('copy')} لەبەرگرتنەوەی لیست</button></div>
-      <p class="muted" style="margin:8px 0 0;font-size:.85em;line-height:1.8">تەنها ئەو کەسانەی کۆدیان هەیە دەتوانن بچنە ژوورەوە. هەر کۆدێک تەنها لەسەر ژمارەی دیاریکراوی ئامێر کار دەکات؛ ئەگەر قوتابییەک مۆبایلەکەی گۆڕی، ئامێرە کۆنەکەی لابەرە.</p>
-      <div class="field"><input class="inp q" placeholder="گەڕان بە ناو یان کۆد…"></div>
+    <div class="card pad cd-sum"></div>
+    <div class="card pad gen">
+      <h4>${icon('plus')} دروستکردنی کۆدی نوێ</h4>
+      <div class="seg gm"><button data-m="n" class="on">بە ژمارە</button><button data-m="names">بە ناوی قوتابیان</button></div>
+      <div class="g-n"><div class="row"><input class="inp n" type="number" min="1" max="300" value="1" dir="ltr" inputmode="numeric" style="max-width:110px;text-align:center"><span class="muted">کۆد</span><span class="spacer"></span><button class="btn primary go">${icon('spark')} دروستکردن</button></div></div>
+      <div class="g-names" hidden><textarea class="inp nms" rows="5" placeholder="ئاری ئەحمەد&#10;شیلان کەریم&#10;…"></textarea>
+        <p class="muted small">هەر ناوێک لە دێڕێک؛ بۆ هەر قوتابییەک کۆدێکی 6 ژمارەیی دروست دەبێت.</p>
+        <button class="btn primary go2" style="width:100%">${icon('spark')} دروستکردن بۆ هەموو ناوەکان</button></div>
+      <div class="newcodes" hidden></div>
+      <p class="muted small" style="margin:8px 0 0">هەر کۆدێک لەسەر یەکەم مۆبایل کە پێی دەچێتە ژوورەوە قوفڵ دەبێت. ئەگەر قوتابی مۆبایلەکەی گۆڕی، «گۆڕینی مۆبایل» دابگرە.</p>
     </div>
-    <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>ناو</th><th>کۆد</th><th>دۆخ</th><th>ئامێر</th><th>کردنەوە</th><th>دوایین بینین</th><th></th></tr></thead><tbody></tbody></table></div>`;
-  const tb = $('tbody', body);
-  const draw = (q = '') => {
-    tb.innerHTML = '';
-    const rows = list.filter((c) => !q || (c.name + ' ' + c.code + ' ' + c.note).toLowerCase().includes(q.toLowerCase()));
-    if (!rows.length) tb.innerHTML = '<tr><td colspan="7" class="muted" style="text-align:center">هیچ کۆدێک نییە</td></tr>';
+    <div class="cd-tools">
+      <input class="inp q" type="search" placeholder="گەڕان بە ناو یان کۆد…">
+      <div class="seg flt">${FILTERS.map(([k, l]) => `<button data-f="${k}" class="${k === 'all' ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <div class="row" style="gap:6px"><button class="btn sm soft cpall">${icon('copy')} لەبەرگرتنەوەی لیست</button><button class="btn sm soft shall">${icon('share')} ناردن</button><span class="spacer"></span><button class="btn sm ghost rf" title="نوێکردنەوە">${icon('refresh')}</button></div>
+    </div>
+    <div class="codes"></div>`;
+  const reload = async () => { list = await A('pa_admin_codes'); draw(); };
+  const visible = () => list.filter((c) => {
+    if (filter === 'new' && (c.devices > 0 || !c.active)) return false;
+    if (filter === 'used' && !(c.devices > 0)) return false;
+    if (filter === 'off' && c.active) return false;
+    return !q || `${c.name} ${c.code} ${c.note || ''}`.toLowerCase().includes(q.toLowerCase());
+  });
+  const line = (c) => `${c.name ? c.name + ': ' : ''}${c.code}`;
+  const draw = () => {
+    const used = list.filter((c) => c.devices > 0).length, off = list.filter((c) => !c.active).length;
+    $('.cd-sum', body).innerHTML = `<div class="stats4">
+      <div class="stat"><b>${list.length}</b><span>هەموو</span></div>
+      <div class="stat"><b>${list.length - off}</b><span>چالاک</span></div>
+      <div class="stat"><b>${used}</b><span>بەکارهاتوو</span></div>
+      <div class="stat"><b>${off}</b><span>ڕاگیراو</span></div></div>`;
+    const box = $('.codes', body);
+    const rows = visible();
+    box.innerHTML = rows.length ? '' : `<p class="muted" style="text-align:center;padding:16px">هیچ کۆدێک نییە</p>`;
     for (const c of rows) {
-      const tr = h(`<table><tr>
-        <td><b>${esc(c.name || '—')}</b>${c.note ? `<br><small class="muted">${esc(c.note)}</small>` : ''}</td>
-        <td><span class="code-txt">${esc(c.code)}</span></td>
-        <td><span class="pill ${c.active ? 'ok' : 'off'}">${c.active ? 'چالاک' : 'ڕاگیراو'}</span></td>
-        <td dir="ltr" style="text-align:end">${c.devices} / ${c.max_devices || '∞'}</td>
-        <td>${c.opens}</td>
-        <td dir="ltr" style="text-align:end"><small>${c.last_seen ? fmtTime(c.last_seen) : '—'}</small></td>
-        <td><div class="row" style="gap:2px;flex-wrap:nowrap">
-          <button class="ibtn" data-k="msg" title="نامە">${icon('chat')}${+c.unread ? `<span class="badge-dot show">${c.unread}</span>` : ''}</button>
-          <button class="ibtn" data-k="dev" title="ئامێرەکان">${icon('device')}</button>
-          <button class="ibtn" data-k="edit" title="دەستکاری">${icon('edit')}</button>
-          <button class="ibtn" data-k="copy" title="لەبەرگرتنەوە">${icon('copy')}</button>
-          <button class="ibtn" data-k="del" title="سڕینەوە">${icon('trash')}</button></div></td></tr></table>`).querySelector('tr');
-      tr.addEventListener('click', async (e) => {
+      const st = !c.active ? ['off', 'ڕاگیراو'] : c.devices > 0 ? ['used', `بەکارهاتووە · ${c.devices}/${c.max_devices || '∞'} مۆبایل`] : ['new', 'بەکارنەهاتووە'];
+      const card = h(`<div class="code-card ${c.active ? '' : 'is-off'}">
+        <div class="cc-top">
+          <span class="cc-code" dir="ltr">${esc(c.code)}</span>
+          <div class="cc-who"><b>${esc(c.name || 'بێ ناو')}</b><small><span class="chip ${st[0]}">${st[1]}</span>${+c.opens ? ` · ${c.opens} جار کردنەوە` : ''}${c.last_seen ? ` · <span dir="ltr">${fmtTime(c.last_seen)}</span>` : ''}</small></div>
+          ${+c.unread ? `<span class="badge-dot show">${c.unread}</span>` : ''}
+        </div>
+        <div class="cc-act">
+          <button data-k="copy">${icon('copy')}<span>کۆپی</span></button>
+          <button data-k="label">${icon('edit')}<span>ناو</span></button>
+          <button data-k="toggle">${icon(c.active ? 'lock' : 'check')}<span>${c.active ? 'ڕاگرتن' : 'چالاککردن'}</span></button>
+          <button data-k="reset" ${c.devices > 0 ? '' : 'disabled'}>${icon('device')}<span>گۆڕینی مۆبایل</span></button>
+          <button data-k="msg">${icon('chat')}<span>نامە</span></button>
+          <button data-k="more">${icon('dots')}</button>
+        </div></div>`);
+      card.addEventListener('click', async (e) => {
         const k = e.target.closest('[data-k]')?.dataset.k;
-        if (k === 'msg') import('./chat.js').then((m) => m.openAdminChat(c.code));
-        if (k === 'dev') devices(c);
-        if (k === 'edit') editCode(c, () => codes(body));
-        if (k === 'copy') { copy(`${c.name ? c.name + ': ' : ''}${c.code}`); }
-        if (k === 'del' && await confirmBox(`کۆدی ${c.code} (${c.name || ''}) و نامەکانی بسڕدرێتەوە؟`, { ok: 'سڕینەوە', danger: true })) {
-          await A('pa_admin_code_delete', { p_code: c.code }); toast('سڕایەوە'); codes(body);
-        }
+        if (!k) return;
+        try {
+          if (k === 'copy') return copy(line(c));
+          if (k === 'msg') return import('./chat.js').then((m) => m.openAdminChat(c.code));
+          if (k === 'label') {
+            const v = await promptBox('ناوی قوتابی', c.name || '', { placeholder: 'بۆ نموونە: ئاری ئەحمەد' });
+            if (v == null) return;
+            await set(c.code, 'label', v.trim()); c.name = v.trim(); saved(); draw(); return;
+          }
+          if (k === 'toggle') {
+            if (c.active && !(await confirmBox(`کۆدی ${c.code}${c.name ? ' (' + c.name + ')' : ''} ڕابگیرێت؟ قوتابییەکە ناتوانێت بچێتە ژوورەوە.`, { ok: 'ڕاگرتن', danger: true }))) return;
+            await set(c.code, c.active ? 'off' : 'on'); c.active = !c.active; saved(); draw(); return;
+          }
+          if (k === 'reset') {
+            if (!(await confirmBox(`مۆبایلی تۆمارکراوی ${c.name || c.code} لادەبرێت و کۆدەکە لەسەر مۆبایلی نوێ کار دەکات. بەردەوام بیت؟`, { ok: 'گۆڕینی مۆبایل' }))) return;
+            await set(c.code, 'reset'); c.devices = 0; toast('مۆبایل لابرا ✓ — ئێستا دەتوانێت لە مۆبایلی نوێ بچێتە ژوورەوە'); draw(); return;
+          }
+          if (k === 'more') return more(c, () => reload());
+        } catch (ex) { console.error(ex); toast('هەڵە ڕوویدا؛ ئینتەرنێت بپشکنە'); }
       });
-      tb.appendChild(tr);
+      box.appendChild(card);
     }
   };
-  $('.q', body).oninput = (e) => draw(e.target.value);
-  $('.add', body).onclick = () => editCode(null, () => codes(body));
-  $('.bulk', body).onclick = () => bulk(() => codes(body));
-  $('.cp', body).onclick = () => copy(list.filter((c) => c.active).map((c) => `${c.name || '—'}: ${c.code}`).join('\n'));
+  const set = async (code, action, label = null) => {
+    const r = await A('pa_admin_code_set', { p_code: code, p_action: action, p_label: label });
+    if (!r?.ok) throw new Error(r?.err || 'err');
+  };
+  const showNew = (arr) => {
+    const nb = $('.newcodes', body);
+    nb.hidden = false;
+    const txt = arr.map((c) => `${c.name ? c.name + ': ' : ''}${c.code}`).join('\n');
+    nb.innerHTML = `<div class="nc-h">${icon('check')} ${arr.length} کۆدی نوێ دروست کرا و پاشەکەوت کرا</div>
+      <div class="nc-list">${arr.map((c) => `<div><span dir="ltr">${esc(c.code)}</span><b>${esc(c.name || '')}</b></div>`).join('')}</div>
+      <div class="row" style="gap:6px"><button class="btn sm primary c1">${icon('copy')} لەبەرگرتنەوە</button><button class="btn sm soft s1">${icon('share')} ناردن</button></div>`;
+    $('.c1', nb).onclick = () => copy(txt);
+    $('.s1', nb).onclick = () => shareText('کۆدی فیزیا', txt);
+  };
+  const gen = async (n, names) => {
+    const r = await A('pa_admin_code_gen', { p_n: n, p_names: names });
+    if (!r?.ok) { toast(r?.err === 'bad' ? 'ژمارە دەبێت لە نێوان 1 و 300 بێت' : 'هەڵە ڕوویدا'); return; }
+    showNew(r.codes);
+    await reload();
+  };
+  $('.gm', body).onclick = (e) => {
+    const b = e.target.closest('[data-m]');
+    if (!b) return;
+    mode = b.dataset.m;
+    $$('.gm button', body).forEach((x) => x.classList.toggle('on', x === b));
+    $('.g-n', body).hidden = mode !== 'n';
+    $('.g-names', body).hidden = mode === 'n';
+  };
+  $('.go', body).onclick = async (e) => {
+    const n = Math.max(1, Math.min(300, +$('.n', body).value || 1));
+    const btn = e.currentTarget; btn.disabled = true; try { await gen(n, []); } finally { btn.disabled = false; }
+  };
+  $('.go2', body).onclick = async (e) => {
+    const names = $('.nms', body).value.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 300);
+    if (!names.length) { toast('ناوەکان بنووسە'); return; }
+    const btn = e.currentTarget; btn.disabled = true; try { await gen(names.length, names); $('.nms', body).value = ''; } finally { btn.disabled = false; }
+  };
+  $('.q', body).oninput = (e) => { q = e.target.value.trim(); draw(); };
+  $('.flt', body).onclick = (e) => {
+    const b = e.target.closest('[data-f]');
+    if (!b) return;
+    filter = b.dataset.f;
+    $$('.flt button', body).forEach((x) => x.classList.toggle('on', x === b));
+    draw();
+  };
+  $('.cpall', body).onclick = () => copy(visible().filter((c) => c.active).map(line).join('\n'));
+  $('.shall', body).onclick = () => shareText('کۆدی فیزیا', visible().filter((c) => c.active).map(line).join('\n'));
+  $('.rf', body).onclick = () => reload().then(() => toast('نوێ کرایەوە'));
   draw();
 }
-function copy(t) {
-  navigator.clipboard?.writeText(t).then(() => toast('لەبەرگیرایەوە ✓'), () => toast(t, 6000));
-}
-function editCode(c, done) {
-  const body = h(`<form>
-    <div class="field"><label>ناوی قوتابی</label><input class="inp nm" placeholder="بۆ نموونە: ئاری ئەحمەد" value="${esc(c?.name || '')}"></div>
-    <div class="field"><label>کۆد</label><div class="row"><input class="inp code-inp cd" dir="ltr" style="flex:1;font-size:1.1em;height:46px" value="${esc(c?.code || genCode())}"><button type="button" class="ibtn gen" title="کۆدی هەڕەمەکی">${icon('refresh')}</button></div></div>
-    <div class="row"><div class="field" style="flex:1"><label>ژمارەی ئامێر (0 = بێسنوور)</label><input class="inp mx" type="number" min="0" max="20" value="${c?.max_devices ?? 2}" dir="ltr"></div>
-    <div class="field" style="flex:1"><label>دۆخ</label><div class="seg st"><button type="button" data-v="1" class="${c?.active !== false ? 'on' : ''}">چالاک</button><button type="button" data-v="0" class="${c?.active === false ? 'on' : ''}">ڕاگیراو</button></div></div></div>
-    <div class="field"><label>تێبینی</label><input class="inp nt" placeholder="پۆل، قوتابخانە…" value="${esc(c?.note || '')}"></div>
-    <div class="err"></div>
-    <button class="btn" style="width:100%">${icon('check')} پاشەکەوتکردن</button></form>`);
-  const m = modal({ title: c ? 'دەستکاریی کۆد' : 'کۆدی نوێ', body });
-  $('.gen', body).onclick = () => { $('.cd', body).value = genCode(); };
-  $('.st', body).onclick = (e) => { const b = e.target.closest('button'); if (b) $$('.st button', body).forEach((x) => x.classList.toggle('on', x === b)); };
-  body.onsubmit = async (e) => {
-    e.preventDefault();
-    const r = await A('pa_admin_code_save', {
-      p_code: $('.cd', body).value, p_name: $('.nm', body).value.trim(), p_note: $('.nt', body).value.trim(),
-      p_active: $('.st .on', body)?.dataset.v !== '0', p_max: +$('.mx', body).value || 0, p_old: c?.code || null,
-    }).catch(() => null);
-    if (!r?.ok) { $('.err', body).textContent = r?.err === 'exists' ? 'ئەم کۆدە پێشتر هەیە' : r?.err === 'short' ? 'کۆد دەبێت لانیکەم 3 پیت بێت' : 'هەڵە ڕوویدا'; return; }
-    toast('پاشەکەوت کرا ✓'); m.close(); done();
+function more(c, done) {
+  const body = h(`<div class="more">
+    <div class="set-row"><div class="lbl">ژمارەی مۆبایل<small>چەند مۆبایل دەتوانن ئەم کۆدە بەکاربهێنن</small></div>
+      <div class="seg mx">${[1, 2, 3, 5].map((n) => `<button data-v="${n}" class="${(c.max_devices || 1) === n ? 'on' : ''}">${n}</button>`).join('')}</div></div>
+    <div class="set-row"><div class="lbl">مۆبایلە تۆمارکراوەکان</div><button class="btn sm soft dv">${icon('device')} بینین</button></div>
+    <div class="set-row"><div class="lbl">سڕینەوەی کۆد<small>کۆد و نامەکانی بە یەکجاری دەسڕێنەوە</small></div><button class="btn sm danger del">${icon('trash')} سڕینەوە</button></div>
+  </div>`);
+  const m = modal({ title: `کۆدی ${c.code}${c.name ? ' — ' + c.name : ''}`, body });
+  $('.mx', body).onclick = async (e) => {
+    const b = e.target.closest('[data-v]');
+    if (!b) return;
+    const r = await A('pa_admin_code_set', { p_code: c.code, p_action: 'max', p_label: b.dataset.v }).catch(() => null);
+    if (!r?.ok) { toast('هەڵە ڕوویدا'); return; }
+    $$('.mx button', body).forEach((x) => x.classList.toggle('on', x === b));
+    saved(); done();
+  };
+  $('.dv', body).onclick = () => devices(c, done);
+  $('.del', body).onclick = async () => {
+    if (!(await confirmBox(`کۆدی ${c.code}${c.name ? ' (' + c.name + ')' : ''} و نامەکانی بە یەکجاری بسڕدرێتەوە؟`, { ok: 'سڕینەوە', danger: true }))) return;
+    const r = await A('pa_admin_code_set', { p_code: c.code, p_action: 'del' }).catch(() => null);
+    if (!r?.ok) { toast('هەڵە ڕوویدا'); return; }
+    toast('سڕایەوە ✓'); m.close(); done();
   };
 }
-function bulk(done) {
-  const body = h(`<form>
-    <p class="muted" style="margin:0 0 6px;line-height:1.8">ناوی قوتابیان بنووسە، هەر ناوێک لە دێڕێک. بۆ هەر یەکێکیان کۆدێکی تایبەت دروست دەکرێت.</p>
-    <textarea class="inp nms" rows="8" placeholder="ئاری ئەحمەد&#10;شیلان کەریم&#10;…"></textarea>
-    <div class="row"><div class="field" style="flex:1"><label>ژمارەی ئامێر بۆ هەر کۆدێک</label><input class="inp mx" type="number" min="0" value="2" dir="ltr"></div><div class="field" style="flex:1"><label>تێبینی (پۆل)</label><input class="inp nt" placeholder="پۆلی 10 — ئامادەیی…"></div></div>
-    <button class="btn" style="width:100%">${icon('spark')} دروستکردن</button><pre class="out" hidden></pre></form>`);
-  modal({ title: 'کۆد بۆ پۆلێک', body, onClose: done });
-  body.onsubmit = async (e) => {
-    e.preventDefault();
-    const names = $('.nms', body).value.split('\n').map((x) => x.trim()).filter(Boolean);
-    if (!names.length) return;
-    const out = [];
-    for (const n of names) {
-      const code = genCode();
-      const r = await A('pa_admin_code_save', { p_code: code, p_name: n, p_note: $('.nt', body).value.trim(), p_active: true, p_max: +$('.mx', body).value || 0, p_old: null }).catch(() => null);
-      if (r?.ok) out.push(`${n}: ${r.code}`);
-    }
-    const pre = $('.out', body);
-    pre.hidden = false; pre.textContent = out.join('\n');
-    copy(out.join('\n'));
-    toast(`${out.length} کۆد دروست کرا و لەبەرگیرایەوە ✓`, 4000);
-  };
-}
-async function devices(c) {
+async function devices(c, done) {
   const body = h('<div><p class="muted">…</p></div>');
-  modal({ title: `ئامێرەکانی ${c.name || c.code}`, body });
+  modal({ title: `مۆبایلەکانی ${c.name || c.code}`, body, onClose: done });
   const draw = async () => {
     const arr = await A('pa_admin_devices', { p_code: c.code });
-    body.innerHTML = arr.length ? '' : '<p class="muted">هیچ ئامێرێک تۆمار نەکراوە</p>';
+    body.innerHTML = arr.length ? '' : '<p class="muted">هیچ مۆبایلێک تۆمار نەکراوە</p>';
     for (const d of arr) {
       const ua = d.ua || '';
       const kind = /iphone|ipad/i.test(ua) ? 'iPhone / iPad' : /android/i.test(ua) ? 'Android' : /windows/i.test(ua) ? 'Windows' : /mac/i.test(ua) ? 'Mac' : 'ئامێر';
-      const it = h(`<div class="thread"><span class="av">${icon('device')}</span><span class="tx"><b dir="ltr" style="text-align:end">${kind}</b><span dir="ltr" style="text-align:end">${esc(ua.slice(0, 90))}</span><span>یەکەم جار: <b dir="ltr">${fmtTime(d.first_seen)}</b> · دوایین: <b dir="ltr">${fmtTime(d.last_seen)}</b></span></span><button class="btn sm danger">${icon('trash')} لابردن</button></div>`);
-      $('button', it).onclick = async () => { await A('pa_admin_device_delete', { p_id: d.id }); toast('لابرا'); draw(); };
+      const it = h(`<div class="thread"><span class="av">${icon('device')}</span><span class="tx"><b dir="ltr" style="text-align:end">${kind}</b><span>یەکەم جار: <b dir="ltr">${fmtTime(d.first_seen)}</b> · دوایین: <b dir="ltr">${fmtTime(d.last_seen)}</b></span></span><button class="btn sm danger">${icon('trash')} لابردن</button></div>`);
+      $('button', it).onclick = async () => { await A('pa_admin_device_delete', { p_id: d.id }); toast('لابرا ✓'); draw(); };
       body.appendChild(it);
     }
   };
   draw().catch(() => { body.innerHTML = '<p class="err">هەڵە</p>'; });
 }
 
-// ---------------------------------------------------------------- content
-async function content(body) {
+// ---------------------------------------------------------------- stats
+async function sectionNames() {
+  const idx = await contentIndex();
+  const names = Object.fromEntries(idx.sections.map((x) => [x.id, `${x.kicker} — ${x.title}`]));
+  for (const x of cachedEdits().sections || []) names[x.id] = names[x.id] || x.title;
+  return names;
+}
+async function stats(body) {
+  const [s, names] = await Promise.all([A('pa_admin_stats'), sectionNames()]);
+  ctx?.setUnread?.(+s.unread || 0);
+  const card = (n, l, ic) => `<div class="stat big">${icon(ic)}<b>${n ?? 0}</b><span>${l}</span></div>`;
+  const views = Object.entries(s.views || {}).sort((a, b) => b[1] - a[1]);
+  const maxV = Math.max(1, ...views.map((v) => v[1]));
+  body.innerHTML = `
+    <div class="cards">
+      ${card(s.codes, 'هەموو کۆدەکان', 'key')}${card(s.active, 'کۆدی چالاک', 'check')}
+      ${card(s.devices, 'مۆبایلی تۆمارکراو', 'device')}${card(s.online7, 'چالاک لە 7 ڕۆژدا', 'spark')}
+      ${card(s.today, 'قوتابیی ئەمڕۆ', 'users')}${card(s.unread, 'نامەی نەخوێندراو', 'chat')}
+      ${card(s.messages, 'هەموو نامەکان', 'send')}${card(s.edits, 'دەستکاریی ناوەڕۆک', 'edit')}
+    </div>
+    <div class="card pad"><h4>${icon('book')} بینینی بەشەکان</h4>${views.length ? views.map(([k, n]) => `<div class="bar-row"><span>${esc(names[k] || k)}</span><i style="--p:${(n / maxV) * 100}%"></i><b>${n}</b></div>`).join('') : '<p class="muted">هێشتا هیچ بینینێک نییە</p>'}</div>
+    <div class="card pad"><h4>${icon('users')} دوایین چالاکییەکان</h4><div class="recent">${(s.recent || []).slice(0, 40).map((r) => `<div class="rec"><b>${esc(r.name || r.code)}</b><span>${r.kind === 'open' ? 'کردنەوەی ' + esc(names[r.detail] || r.detail) : esc(r.kind)}</span><time dir="ltr">${fmtTime(r.at)}</time></div>`).join('') || '<p class="muted">—</p>'}</div></div>`;
+}
+
+// ---------------------------------------------------------------- sections + edits
+async function content(body, m) {
   const [idx, ed] = await Promise.all([contentIndex(), fetchEdits(true)]);
   const over = new Map((ed.sections || []).map((s) => [s.id, s]));
   const secs = [
@@ -205,24 +253,27 @@ async function content(body) {
   ];
   const editsBy = {};
   for (const e of ed.edits || []) (editsBy[e.section] ||= []).push(e);
+  const names = Object.fromEntries(secs.map((s) => [s.id, s.title]));
   body.innerHTML = `
-    <div class="card"><h4>${icon('edit')} چۆن ناوەڕۆک زیاد بکەم؟</h4><ol style="margin:0;padding-inline-start:20px;line-height:2.1">
-      <li>بەشێک بکەرەوە و لە شریتی لای ڕاست دوگمەی دەستکاری ${icon('edit')} دابگرە.</li>
-      <li>لەسەر هەر پەرەگرافێک، دوگمەی ${icon('plus')} بۆ زیادکردن لە دوای ئەو، ${icon('edit')} بۆ گۆڕین و ${icon('eyeoff')} بۆ شاردنەوە بەکاربهێنە.</li>
-      <li>دەتوانیت دەق، سەردێڕ، پرسیار لەگەڵ شیکار، تێبینی، وێنە و هاوکێشەی بیرکاری زیاد بکەیت. هەموو گۆڕانکارییەکان یەکسەر لای قوتابیان دەردەکەون.</li></ol></div>
-    ${[10, 11, 12].map((g) => `<div class="card"><div class="row"><h4 style="margin:0">${esc(GRADE_NAMES[g])}</h4><span class="spacer"></span><button class="btn sm soft ns" data-g="${g}">${icon('plus')} بەشی نوێ</button></div>
-      <div class="threads" style="margin-top:10px">${secs.filter((s) => s.grade === g).map((s) => `<div class="thread ${s.hidden ? 'ed-hidden' : ''}"><span class="av">${esc(s.num || '•')}</span><span class="tx"><b>${esc(s.title)}</b><span>${esc(s.kicker || '')} · ${(editsBy[s.id] || []).length} دەستکاری${s.hidden ? ' · شاراوە' : ''}</span></span><a class="btn sm ghost" href="#/r/${s.id}">${icon('book')} کردنەوە</a></div>`).join('') || '<p class="muted">هیچ بەشێک نییە</p>'}</div></div>`).join('')}
-    <div class="card"><h4>${icon('layers')} دوایین دەستکارییەکان</h4><div class="threads">${(ed.edits || []).slice(-30).reverse().map((e) => `<div class="thread"><span class="av">${{ ins: icon('plus'), rep: icon('edit'), del: icon('eyeoff') }[e.op] || ''}</span><span class="tx"><b>${{ ins: 'زیادکردن', rep: 'گۆڕین', del: 'شاردنەوە' }[e.op] || e.op} · ${esc(e.section)}</b><span>${esc(previewOf(e))}</span></span><button class="btn sm ghost undo" data-id="${e.id}">${icon('reset')} گەڕاندنەوە</button></div>`).join('') || '<p class="muted">هیچ دەستکارییەک نییە</p>'}</div></div>`;
+    <div class="card pad"><h4>${icon('edit')} چۆن ناوەڕۆک زیاد بکەم؟</h4><ol class="howto">
+      <li>بەشێک بکەرەوە، لە سەرەوە ⋮ دابگرە و <b>دۆخی دەستکاری</b> هەڵبژێرە.</li>
+      <li>لەسەر هەر پەرەگرافێک: ${icon('plus')} زیادکردن لە دوای ئەو، ${icon('edit')} گۆڕین، ${icon('eyeoff')} شاردنەوە.</li>
+      <li>هەر گۆڕانکارییەک یەکسەر لە Supabase پاشەکەوت دەبێت و لای هەموو قوتابیان نوێ دەبێتەوە؛ GitHub ـیش هەر کاتژمێرێک پشتگیری دەگرێت.</li></ol></div>
+    ${[10, 11, 12].map((g) => `<div class="card pad"><div class="row"><h4 style="margin:0">${esc(GRADE_NAMES[g])}</h4><span class="spacer"></span><button class="btn sm soft ns" data-g="${g}">${icon('plus')} بەشی نوێ</button></div>
+      <div class="threads" style="margin-top:10px">${secs.filter((s) => s.grade === g).map((s) => `<div class="thread ${s.hidden ? 'ed-hidden' : ''}"><span class="av">${esc(s.num || '•')}</span><span class="tx"><b>${esc(s.title)}</b><span>${esc(s.kicker || '')} · ${(editsBy[s.id] || []).length} دەستکاری${s.hidden ? ' · شاراوە' : ''}</span></span><a class="btn sm ghost open" href="#/r/${s.id}">${icon('book')} کردنەوە</a></div>`).join('') || '<p class="muted">هیچ بەشێک نییە</p>'}</div></div>`).join('')}
+    <div class="card pad"><h4>${icon('layers')} دوایین دەستکارییەکان</h4><div class="threads">${(ed.edits || []).slice(-40).reverse().map((e) => `<div class="thread"><span class="av">${{ ins: icon('plus'), rep: icon('edit'), del: icon('eyeoff') }[e.op] || ''}</span><span class="tx"><b>${{ ins: 'زیادکردن', rep: 'گۆڕین', del: 'شاردنەوە' }[e.op] || e.op} · ${esc(names[e.section] || e.section)}</b><span>${esc(previewOf(e))}</span></span><button class="btn sm ghost undo" data-id="${e.id}">${icon('reset')} گەڕاندنەوە</button></div>`).join('') || '<p class="muted">هیچ دەستکارییەک نییە</p>'}</div></div>`;
+  $$('.open', body).forEach((a) => a.addEventListener('click', () => { m.close(); ctx?.close?.(); }));
   $$('.ns', body).forEach((b) => (b.onclick = async () => {
-    const m = await import('./editor.js');
-    m.editSection({ grade: +b.dataset.g }, () => content(body));
+    const ed2 = await import('./editor.js');
+    ed2.editSection({ grade: +b.dataset.g }, () => { content(body, m); ctx?.refresh?.(); });
   }));
   $$('.undo', body).forEach((b) => (b.onclick = async () => {
     if (!(await confirmBox('ئەم دەستکارییە هەڵبوەشێنرێتەوە؟', { ok: 'بەڵێ' }))) return;
     await A('pa_admin_edit_delete', { p_id: +b.dataset.id });
     await fetchEdits(true);
     toast('گەڕێندرایەوە ✓');
-    content(body);
+    ctx?.refresh?.();
+    content(body, m);
   }));
 }
 function previewOf(e) {
@@ -232,18 +283,105 @@ function previewOf(e) {
   return (txt(b).replace(/\s+/g, ' ').trim() || ({ img: 'وێنە', eq: 'هاوکێشە', hr: 'هێڵ' })[b.t] || b.t).slice(0, 90);
 }
 
-// ---------------------------------------------------------------- security
+// ---------------------------------------------------------------- Supabase + GitHub: sync & encrypted backup
+async function sync(body) {
+  const s = await A('pa_admin_stats');
+  const bAt = s.backup_at ? fmtTime(s.backup_at) : '—';
+  body.innerHTML = `
+    <div class="card pad sync-ok">
+      <div class="sy-row"><span class="sy-ic ok">${icon('cloud')}</span><div><b>Supabase — پەیوەستە ✓</b><small>هەر گۆڕانکارییەک (کۆد، دەستکاری، بەش، وێنە) لە هەمان چرکەدا پاشەکەوت دەکرێت. پێویست بە دوگمەی پاشەکەوت نییە.</small></div></div>
+      <div class="sy-row"><span class="sy-ic">${icon('refresh')}</span><div><b>هاوکاتکردنی خۆکار</b><small>هەموو مۆبایلەکان لە ماوەی نزیکەی 25 چرکەدا خۆیان نوێ دەکەنەوە. وەشانی ئێستا: <b dir="ltr">${s.ev}</b> · لێرە: <b dir="ltr">${localEv()}</b></small></div></div>
+      <div class="sy-row"><span class="sy-ic">${icon('github')}</span><div><b>GitHub — پشتگیری هەر کاتژمێرێک</b><small>کۆپییەکی نهێنیکراو (AES-256) لە لقی <a href="https://github.com/${REPO}/tree/backup" target="_blank" rel="noopener" dir="ltr">backup</a> هەڵدەگیرێت. دوایین پشتگیری: <b dir="ltr">${bAt}</b></small></div></div>
+      <div class="sy-row"><span class="sy-ic">${icon('spark')}</span><div><b>بەئاگاهێشتنی Supabase</b><small>هەر 3 ڕۆژ جارێک GitHub داتابەیسەکە بەئاگا دەکاتەوە. دوایین جار: <b dir="ltr">${s.heartbeat ? fmtTime(s.heartbeat) : '—'}</b></small></div></div>
+      <button class="btn primary now" style="width:100%;margin-top:6px">${icon('refresh')} هاوکاتکردنی ئێستا</button>
+    </div>
+    <div class="card pad">
+      <h4>${icon('download')} پشتگیری و گەڕاندنەوە</h4>
+      <p class="muted small">پشتگیری هەموو دەستکارییەکان، بەشە نوێیەکان، کۆدی قوتابیان و وێنەکانی ناوەڕۆک لەخۆ دەگرێت.</p>
+      <div class="btn-col">
+        <button class="btn soft dl">${icon('download')} دابەزاندنی پشتگیری لەسەر ئەم مۆبایلە</button>
+        <button class="btn soft fromgh">${icon('github')} گەڕاندنەوە لە دوایین پشتگیریی GitHub</button>
+        <label class="btn soft fromfile">${icon('upload')} گەڕاندنەوە لە فایل<input type="file" accept=".b64,.json,.txt,application/json,text/plain" hidden></label>
+      </div>
+    </div>
+    <div class="card pad">
+      <h4>${icon('key')} کلیلی پشتگیری</h4>
+      <p class="muted small">فایلەکانی پشتگیری بەم کلیلە نهێنی کراون. لە شوێنێکی پارێزراو بینووسەوە؛ تەنها ئەگەر پڕۆژەی Supabase نەما پێویستت پێی دەبێت.</p>
+      <div class="keybox"><code dir="ltr" class="kv">••••••••••••••••••••••</code><button class="btn sm soft show">${icon('eye')} پیشاندان</button><button class="btn sm soft cpk">${icon('copy')}</button></div>
+    </div>`;
+  let key = null;
+  const getKey = async () => {
+    if (key) return key;
+    const r = await A('pa_admin_backup');
+    if (!r?.ok) throw new Error('auth');
+    key = r.key; return key;
+  };
+  $('.now', body).onclick = async (e) => {
+    const btn = e.currentTarget; btn.disabled = true;
+    try { await ctx?.refresh?.(); toast('هاوکات کرا ✓'); await sync(body); } finally { btn.disabled = false; }
+  };
+  $('.show', body).onclick = async () => { try { $('.kv', body).textContent = await getKey(); } catch { toast('هەڵە ڕوویدا'); } };
+  $('.cpk', body).onclick = async () => { try { copy(await getKey()); } catch { toast('هەڵە ڕوویدا'); } };
+  $('.dl', body).onclick = async (e) => {
+    const btn = e.currentTarget; btn.disabled = true;
+    try {
+      const r = await A('pa_admin_backup');
+      if (!r?.ok) throw new Error('x');
+      key = r.key;
+      const d = new Date();
+      const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
+      const file = JSON.stringify({ app: 'physics-all', at: r.at, hash: r.hash, edits: r.edits, sections: r.sections, codes: r.codes, media: r.media, data: r.data }, null, 1);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([file], { type: 'application/json' }));
+      a.download = `physics-all-backup-${stamp}.json`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      toast(`پشتگیری دابەزی ✓ (${r.edits} دەستکاری، ${r.codes} کۆد)`, 3500);
+    } catch { toast('هەڵە ڕوویدا'); } finally { btn.disabled = false; }
+  };
+  const restore = async (data, from) => {
+    data = String(data || '').trim();
+    if (data.startsWith('{')) { try { data = JSON.parse(data).data || ''; } catch { data = ''; } }
+    if (!/^[A-Za-z0-9+/=\s]{40,}$/.test(data)) { toast('ئەم فایلە پشتگیریی فیزیا نییە'); return; }
+    if (!(await confirmBox(`هەموو دەستکاری و بەشەکانی ئێستا بە پشتگیرییەکەی ${from} دەگۆڕدرێن (کۆدەکانیش زیاد/نوێ دەکرێنەوە). بەردەوام بیت؟`, { ok: 'گەڕاندنەوە', danger: true }))) return;
+    let r = await A('pa_admin_restore', { p_data: data.replace(/\s+/g, '') }).catch(() => null);
+    if (r?.err === 'key') {
+      const k = await promptBox('کلیلی پشتگیری', '', { placeholder: 'کلیلی ئەو پشتگیرییە بنووسە' });
+      if (!k) return;
+      r = await A('pa_admin_restore', { p_data: data.replace(/\s+/g, ''), p_key: k.trim() }).catch(() => null);
+    }
+    if (!r?.ok) { toast(r?.err === 'key' ? 'کلیل هەڵەیە' : r?.err === 'file' ? 'ئەم فایلە پشتگیریی فیزیا نییە' : 'هەڵە ڕوویدا', 4000); return; }
+    toast('گەڕێندرایەوە ✓', 3500);
+    await ctx?.refresh?.();
+    await sync(body);
+  };
+  $('.fromgh', body).onclick = async (e) => {
+    const btn = e.currentTarget; btn.disabled = true;
+    try {
+      const res = await fetch(RAW_BACKUP + '?t=' + Date.now(), { cache: 'no-store' });
+      if (!res.ok) { toast('هێشتا هیچ پشتگیرییەک لە GitHub نییە'); return; }
+      await restore(await res.text(), 'GitHub');
+    } catch { toast('نەتوانرا پەیوەندی بە GitHub بکرێت'); } finally { btn.disabled = false; }
+  };
+  $('.fromfile input', body).onchange = async (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (f) await restore(await f.text(), 'فایلەکە');
+  };
+}
+
+// ---------------------------------------------------------------- password
 async function sec(body) {
   body.innerHTML = `
-    <div class="card"><h4>${icon('lock')} گۆڕینی وشەی نهێنیی ئەدمین</h4>
+    <div class="card pad"><h4>${icon('lock')} گۆڕینی وشەی نهێنیی مامۆستا</h4>
       <form class="pf">
         <div class="field"><label>وشەی نهێنیی ئێستا</label><input class="inp o" type="password" autocomplete="current-password"></div>
         <div class="field"><label>وشەی نهێنیی نوێ (لانیکەم 6 پیت)</label><input class="inp n" type="password" autocomplete="new-password"></div>
         <div class="field"><label>دووبارەکردنەوەی وشەی نوێ</label><input class="inp n2" type="password" autocomplete="new-password"></div>
-        <div class="err"></div><button class="btn">${icon('check')} گۆڕین</button>
+        <div class="err"></div><button class="btn primary">${icon('check')} گۆڕین</button>
       </form>
-      <p class="muted" style="font-size:.85em;line-height:1.8">دوای گۆڕین، هەموو ئامێرەکانی تری ئەدمین دەردەکرێن.</p></div>
-    <div class="card"><h4>${icon('shield')} پاراستنی ناوەڕۆک</h4><p class="muted" style="margin:0;line-height:1.9">هەموو بەشەکان و وێنەکان بە AES-256 شیفرە کراون. کلیلی کردنەوەیان تەنها دوای چوونەژوورەوە بە کۆدێکی دروست لە Supabase وەردەگیرێت، بۆیە کەسێک بێ کۆد ناتوانێت ناوەڕۆکەکە بخوێنێتەوە تەنانەت ئەگەر فایلەکانیشی دابەزاندبێت.</p></div>`;
+      <p class="muted small">دوای گۆڕین، هەموو ئامێرەکانی تری مامۆستا دەردەکرێن.</p></div>
+    <div class="card pad"><h4>${icon('shield')} پاراستنی ناوەڕۆک</h4><p class="muted small" style="margin:0">هەموو بەشەکان و وێنەکان بە AES-256 شیفرە کراون. کلیلی کردنەوەیان تەنها دوای چوونەژوورەوە بە کۆدێکی دروست لە Supabase وەردەگیرێت؛ بۆیە کەسێک بێ کۆد ناتوانێت ناوەڕۆکەکە بخوێنێتەوە، تەنانەت ئەگەر فایلەکانیشی دابەزاندبێت.</p></div>`;
   $('.pf', body).onsubmit = async (e) => {
     e.preventDefault();
     const o = $('.o', body).value, n = $('.n', body).value, n2 = $('.n2', body).value, err = $('.err', body);

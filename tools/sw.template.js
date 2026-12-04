@@ -6,7 +6,7 @@ const ASSETS = [
   './', 'index.html', 'manifest.webmanifest',
   'assets/css/app.css',
   'assets/js/app.js', 'assets/js/api.js', 'assets/js/store.js', 'assets/js/ui.js', 'assets/js/render.js',
-  'assets/js/reveal.js', 'assets/js/icons.js', 'assets/js/art.js', 'assets/js/chat.js', 'assets/js/admin.js', 'assets/js/editor.js',
+  'assets/js/pointer.js', 'assets/js/board.js', 'assets/js/icons.js', 'assets/js/art.js', 'assets/js/chat.js', 'assets/js/admin.js', 'assets/js/editor.js',
   'assets/fonts/vazirmatn-arabic.woff2', 'assets/fonts/vazirmatn-latin.woff2', 'assets/fonts/stix-two-math.woff2',
   'assets/fonts/naskh-400.woff2', 'assets/fonts/naskh-700.woff2', 'assets/fonts/kufi-arabic.woff2',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png',
