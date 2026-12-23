@@ -31,7 +31,7 @@ export function authArgs() {
 }
 
 // ---------------------------------------------------------------- settings
-const DEF = { theme: 'light', fs: 19, font: 'vazir', ptrColor: '#e11d48', ptrSize: 'm', seenInstall: false };
+const DEF = { theme: 'light', fs: 14, font: 'vazir', ptrColor: '#e11d48', ptrSize: 'm', seenInstall: false };
 export const settings = {
   all() { return { ...DEF, ...LS.get('pa.set', {}) }; },
   get(k) { return this.all()[k]; },
@@ -42,6 +42,7 @@ export function applySettings() {
   const root = document.documentElement;
   root.dataset.theme = s.theme;
   root.style.setProperty('--fs', s.fs + 'px');
+  window.dispatchEvent(new Event('pa-settings'));
   const fonts = { vazir: '"Vazirmatn",sans-serif', naskh: '"Naskh","Vazirmatn",serif', kufi: '"Kufi","Vazirmatn",sans-serif' };
   root.style.setProperty('--kfont', fonts[s.font] || fonts.vazir);
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', s.theme === 'dark' ? '#0b1a45' : '#102a6b');

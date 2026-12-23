@@ -506,7 +506,7 @@ function readerAction(a) {
     case 'sols': {
       const sols = $$('.paper .b-sol', el);
       const open = !sols.every((s) => s.classList.contains('open'));
-      sols.forEach((s) => toggleSol(s, open));
+      sols.forEach((s) => toggleSol(s, open, { instant: true }));
       toast(open ? 'هەموو شیکارەکان کرانەوە' : 'هەموو شیکارەکان داخران');
       break;
     }
@@ -530,7 +530,7 @@ async function renderSection(keepScroll = true) {
   R.blocks = applyEdits(data.blocks, edits, { admin: isAdmin() });
   const openSols = new Set($$('.b-sol.open', paper).map((s) => s.dataset.id));
   paper.replaceChildren(...renderBlocks(R.blocks, imgCtx));
-  if (openSols.size) $$('.b-sol', paper).forEach((s) => { if (openSols.has(s.dataset.id)) toggleSol(s, true); });
+  if (openSols.size) $$('.b-sol', paper).forEach((s) => { if (openSols.has(s.dataset.id)) toggleSol(s, true, { instant: true }); });
   if (!R.blocks.length) paper.innerHTML = `<div class="empty-note">${icon('note')}<p>ئەم بەشە هێشتا بەتاڵە.${isAdmin() ? ` لە ⋮ ← دۆخی دەستکاری ${icon('edit')} ناوەڕۆک زیاد بکە.` : ''}</p></div>`;
   buildToc();
   if (keepScroll) scroller.scrollTop = y;

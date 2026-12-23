@@ -3,6 +3,134 @@ import { icon } from './icons.js';
 
 const pair = (p, a, b) => p ? `${a}:${p[0]};${b}:${p[1]};` : '';
 
+// ---- tables and equations always fit the page width (like a printed PDF page): if the content is wider
+// than the page, the type is shrunk step by step instead of making the box scroll sideways.
+// math blocks keep their own box at the container width while the formula inside can be wider, so the real
+// width is measured from the elements inside the formula
+function contentW(box) {
+  let l = Infinity, r = -Infinity;
+  for (const m of box.querySelectorAll('math *')) {
+    const q = m.getBoundingClientRect();
+    if (q.width) { if (q.left < l) l = q.left; if (q.right > r) r = q.right; }
+  }
+  return r > l ? r - l : 0;
+}
+function over(box) { return box.scrollWidth > box.clientWidth + 0.5 || contentW(box) > box.clientWidth + 0.5; }
+function fitOne(box, target, min) {
+  target.style.fontSize = '';
+  if (!box.clientWidth || !over(box)) return;
+  if (box.classList.contains('b-eq') && contentW(box) > box.clientWidth / 0.8) {
+    // too long to just shrink: break the calculation chain before each = / arrow
+    for (const m of [...box.querySelectorAll('math')]) if (m.getBoundingClientRect().width && m.scrollWidth) breakMath(m, 'rel');
+    if (!over(box)) return;
+  }
+  const cw = contentW(box);
+  let f = cw > box.clientWidth ? Math.max(min, Math.min(0.96, (box.clientWidth / cw) * 0.98)) : 0.94;
+  for (; f >= min - 0.001; f -= 0.03) {
+    target.style.fontSize = f.toFixed(2) + 'em';
+    if (!over(box)) return;
+  }
+}
+// long formulas are one big formula that cannot wrap; break them into pieces so the line wraps like normal
+// text (left-to-right inside, pieces stay in order). "gap": at wide gaps / commas (given data lines);
+// "rel": before each = or arrow (long calculation chains).
+const SEP = /^[,،;؛]$/;
+const REL = /^[=⟹⇒⟶→≈⟺⇔]$/;
+function breakMath(m, mode) {
+  if (m.children.length < (mode === 'gap' ? 10 : 6)) return false;
+  const kids = [...m.children];
+  const groups = [[]];
+  const cut = (i) => { while (kids[i + 1]?.localName === 'mspace') i++; if (i < kids.length - 1) groups.push([]); return i; };
+  for (let i = 0; i < kids.length; i++) {
+    const c = kids[i];
+    const last = groups[groups.length - 1];
+    if (mode === 'rel') {
+      if (c.localName === 'mo' && REL.test(c.textContent.trim()) && last.length > 1) groups.push([]);
+      groups[groups.length - 1].push(c);
+      continue;
+    }
+    if (c.localName === 'mspace') {
+      const w = parseFloat(c.getAttribute('width')) || 0;
+      const prev = last[last.length - 1];
+      if (last.length && (w >= 1 || (prev?.localName === 'mo' && SEP.test(prev.textContent.trim())))) { i = cut(i); continue; }
+    }
+    last.push(c);
+    if (c.localName === 'mo' && SEP.test(c.textContent.trim()) && kids[i + 1]?.localName !== 'mspace' && i < kids.length - 1) groups.push([]);
+  }
+  const parts = groups.filter((g) => g.length);
+  if (parts.length < 2) return false;
+  const wrap = document.createElement('span');
+  wrap.className = 'mrun';
+  wrap.dir = 'ltr';
+  parts.forEach((g, gi) => {
+    const mm = m.cloneNode(false);
+    mm.removeAttribute('display');
+    g.forEach((c) => mm.appendChild(c));
+    if (gi) wrap.appendChild(document.createTextNode(' '));
+    wrap.appendChild(mm);
+  });
+  m.replaceWith(wrap);
+  return true;
+}
+function splitMath(root, block) {
+  // stray "&" alignment marks from the source documents are not part of the maths
+  for (const o of root.querySelectorAll('math mo')) if (o.textContent.trim() === '&') o.remove();
+  for (const m of root.querySelectorAll('math')) {
+    // a one-cell table around a formula is only there for centering: use the formula itself so it can be broken
+    const t = m.children.length === 1 && m.firstElementChild.localName === 'mtable' ? m.firstElementChild : null;
+    if (t && t.children.length === 1 && t.firstElementChild.children.length === 1) {
+      const cell = t.firstElementChild.firstElementChild;
+      const row = cell.children.length === 1 && cell.firstElementChild.localName === 'mrow' ? cell.firstElementChild : cell;
+      m.replaceChildren(...row.children);
+    }
+    if ((m.getAttribute('display') === 'block') !== !!block) continue;
+    breakMath(m, 'gap');
+  }
+}
+function fitInline(p, min) {
+  const ms = p.querySelectorAll('math');
+  ms.forEach((m) => { m.style.fontSize = ''; });
+  const avail = p.clientWidth;
+  if (!avail) return;
+  ms.forEach((m) => {
+    const w = m.getBoundingClientRect().width;
+    if (w > avail + 0.5) m.style.fontSize = (1.04 * Math.max(min, (avail / w) * 0.97)).toFixed(3) + 'em';
+  });
+}
+function prepText(el) {
+  splitMath(el);
+  if (el.querySelector('math')) fitRO?.observe(el);
+}
+const fitRO = typeof ResizeObserver === 'function' ? new ResizeObserver((ents) => {
+  const seen = new Set();
+  for (const e of ents) {
+    const box = e.target.closest('.b-tw,.b-eq,.b-p');
+    if (!box || seen.has(box)) continue;
+    seen.add(box);
+    if (box.classList.contains('b-tw')) { const t = box.firstElementChild; if (t) fitOne(box, t, 0.62); }
+    else if (box.classList.contains('b-eq')) fitOne(box, box, 0.62);
+    else fitInline(box, 0.62);
+  }
+}) : null;
+function watchFit(box, inner) {
+  fitRO?.observe(box);
+  if (inner) fitRO?.observe(inner);
+  const m = box.querySelector('math');   // the formula itself changes size when the maths font arrives
+  if (m) for (const c of m.children) fitRO?.observe(c);
+}
+const refitAll = () => {
+  document.querySelectorAll('.b-tw').forEach((b) => { const t = b.firstElementChild; if (t) fitOne(b, t, 0.62); });
+  document.querySelectorAll('.b-eq').forEach((b) => fitOne(b, b, 0.62));
+  document.querySelectorAll('.b-p').forEach((b) => { if (b.querySelector('math')) fitInline(b, 0.62); });
+};
+document.fonts?.ready.then(refitAll);
+document.fonts?.addEventListener?.('loadingdone', () => setTimeout(refitAll, 50));
+let refitQ = 0;
+window.addEventListener('pa-settings', () => {
+  cancelAnimationFrame(refitQ);
+  refitQ = requestAnimationFrame(refitAll);
+});
+
 export function renderBlocks(blocks, ctx, out = []) {
   for (const b of blocks) {
     const el = renderBlock(b, ctx);
@@ -23,6 +151,7 @@ export function renderBlock(b, ctx) {
       el = document.createElement('p');
       el.className = 'b-p' + (b.a === 'c' ? ' al-c' : b.a === 'j' ? ' al-j' : '');
       el.innerHTML = b.h;
+      prepText(el);
       if (b.bg) { el.classList.add('has-bg'); el.style.cssText += pair(b.bg, '--bgl', '--bgd'); }
       break;
     }
@@ -37,6 +166,8 @@ export function renderBlock(b, ctx) {
       el = document.createElement('div');
       el.className = 'b-eq';
       el.innerHTML = b.h;
+      splitMath(el, true);
+      watchFit(el);
       break;
     }
     case 'img': {
@@ -75,7 +206,7 @@ export function renderBlock(b, ctx) {
       el.className = 'b-box note-box';
       el.innerHTML = `<div class="note-tag">${icon('note')}<span>${b.title || 'تێبینی'}</span></div>`;
       kidsInto(el, b.kids, ctx);
-      if (b.h) { const p = document.createElement('div'); p.className = 'b-p'; p.innerHTML = b.h; el.appendChild(p); }
+      if (b.h) { const p = document.createElement('div'); p.className = 'b-p'; p.innerHTML = b.h; prepText(p); el.appendChild(p); }
       break;
     }
     case 'grp': {
@@ -104,6 +235,7 @@ export function renderBlock(b, ctx) {
       }
       t.appendChild(tb);
       el.appendChild(t);
+      watchFit(el, t);
       break;
     }
     case 'sol': {
@@ -147,9 +279,74 @@ export function renderBlock(b, ctx) {
   return el;
 }
 
-export function toggleSol(el, force) {
+// ---- solution toggle: opening shows the solution block by block (like it is being written out)
+const revealTimers = new WeakMap();
+
+function stopReveal(el, finish) {
+  const t = revealTimers.get(el);
+  if (t) { clearTimeout(t.id); t.off?.(); revealTimers.delete(el); }
+  el.classList.remove('revealing');
+  const inner = el.querySelector(':scope > .sol-body > .sol-in');
+  if (inner) for (const k of inner.children) { k.classList.remove('rv-wait'); if (!finish) k.classList.remove('rv-in'); }
+}
+
+function scroller(el) {
+  for (let n = el.parentElement; n; n = n.parentElement) {
+    const o = getComputedStyle(n).overflowY;
+    if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight) return n;
+  }
+  return null;
+}
+
+function delayFor(k) {
+  const len = (k.textContent || '').length;
+  const base = k.matches('.b-eq,.b-img,.b-svg,.b-tw') ? 650 : 450;
+  return Math.min(1400, base + len * 7);
+}
+
+function reveal(el) {
+  const inner = el.querySelector(':scope > .sol-body > .sol-in');
+  const kids = inner ? [...inner.children] : [];
+  if (kids.length < 2) { stopReveal(el, true); return; }
+  const sc = scroller(el);
+  let stopScroll = false;
+  const halt = () => { stopScroll = true; };
+  sc?.addEventListener('touchstart', halt, { passive: true });
+  sc?.addEventListener('wheel', halt, { passive: true });
+  const off = () => { sc?.removeEventListener('touchstart', halt); sc?.removeEventListener('wheel', halt); };
+  // total time is capped so a long solution never feels slow
+  let delays = kids.map(delayFor);
+  const sum = delays.reduce((a, b) => a + b, 0);
+  const k = sum > 9000 ? 9000 / sum : 1;
+  delays = delays.map((d) => d * k);
+  kids.forEach((x, i) => { x.classList.remove('rv-in'); if (i) x.classList.add('rv-wait'); });
+  kids[0].classList.add('rv-in');
+  el.classList.add('revealing');
+  let i = 1;
+  const state = { id: 0, off };
+  revealTimers.set(el, state);
+  const step = () => {
+    if (i >= kids.length) { stopReveal(el, true); return; }
+    const x = kids[i];
+    x.classList.remove('rv-wait');
+    x.classList.add('rv-in');
+    if (sc && !stopScroll) {
+      const r = x.getBoundingClientRect(), sr = sc.getBoundingClientRect();
+      const limit = sr.bottom - 110;
+      if (r.bottom > limit) sc.scrollBy({ top: Math.min(r.bottom - limit, r.height + 40), behavior: 'smooth' });
+    }
+    state.id = setTimeout(step, delays[i]);
+    i++;
+  };
+  state.id = setTimeout(step, delays[0]);
+}
+
+export function toggleSol(el, force, opts = {}) {
   const open = force ?? !el.classList.contains('open');
+  const was = el.classList.contains('open');
+  stopReveal(el, false);
   el.classList.toggle('open', open);
   el.querySelector(':scope > .sol-btn')?.setAttribute('aria-expanded', String(open));
+  if (open && !was && !opts.instant) reveal(el);
   el.dispatchEvent(new CustomEvent('solchange', { bubbles: true }));
 }
