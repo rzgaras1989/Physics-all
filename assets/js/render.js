@@ -16,7 +16,7 @@ function contentW(box) {
   return r > l ? r - l : 0;
 }
 function over(box) { return box.scrollWidth > box.clientWidth + 0.5 || contentW(box) > box.clientWidth + 0.5; }
-function fitOne(box, target, min) {
+export function fitOne(box, target, min) {
   target.style.fontSize = '';
   if (!box.clientWidth || !over(box)) return;
   if (box.classList.contains('b-eq') && contentW(box) > box.clientWidth / 0.8) {
@@ -87,7 +87,7 @@ function splitMath(root, block) {
     breakMath(m, 'gap');
   }
 }
-function fitInline(p, min) {
+export function fitInline(p, min) {
   const ms = p.querySelectorAll('math');
   ms.forEach((m) => { m.style.fontSize = ''; });
   const avail = p.clientWidth;

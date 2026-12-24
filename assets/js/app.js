@@ -468,6 +468,7 @@ function toggleMenu(v) {
       <button class="mn-it" data-a="theme">${icon(dark ? 'sun' : 'moon')}<span>${dark ? 'ڕووکاری ڕووناک' : 'ڕووکاری تاریک'}</span></button>
       <button class="mn-it" data-a="chat">${icon('chat')}<span>${isAdmin() ? 'نامەکانی قوتابیان' : 'نامە بۆ مامۆستا'}</span><span class="badge-dot"></span></button>
       ${isAdmin() ? `<button class="mn-it ${document.body.classList.contains('editing') ? 'on' : ''}" data-a="edit">${icon('edit')}<span>دۆخی دەستکاری</span></button>` : ''}
+      ${isAdmin() ? `<button class="mn-it" data-a="skpick">${icon('pen')}<span>تەختەی شیکار (دەستنووس)</span></button>` : ''}
       <button class="mn-it" data-a="set">${icon('gear')}<span>ڕێکخستنەکان</span></button>`;
     m.onclick = (e) => {
       const a = e.target.closest('[data-a]')?.dataset.a;
@@ -515,6 +516,7 @@ function readerAction(a) {
     case 'theme': settings.set('theme', settings.get('theme') === 'dark' ? 'light' : 'dark'); break;
     case 'chat': openChatUI(); break;
     case 'edit': import('./editor.js').then((m) => m.toggleEdit(readerApi)); break;
+    case 'skpick': import('./shikar-ui.js').then((m) => m.startPick(readerApi)); break;
     case 'set': openSettings(); break;
   }
 }
@@ -535,6 +537,7 @@ async function renderSection(keepScroll = true) {
   buildToc();
   if (keepScroll) scroller.scrollTop = y;
   if (document.body.classList.contains('editing')) (await import('./editor.js')).decorate(readerApi);
+  if (isAdmin()) import('./shikar-ui.js').then((m) => { m.stopPick(); m.decorateQuestions(readerApi); });
   markCurrentLesson();
 }
 function buildToc() {
@@ -595,6 +598,7 @@ async function openReader(id) {
   if (!isAdmin()) rpc('pa_event', { ...authArgs(), p_kind: 'open', p_detail: id }).catch(() => {});
 }
 function closeReader() {
+  if (isAdmin()) import('./shikar-ui.js').then((m) => m.stopPick()).catch(() => {});
   R.ptr?.destroy(); R.ptr = null;
   const el = screens.reader;
   if (el) { $('[data-a=ptr]', el).classList.remove('on'); toggleDrawer(false); toggleMenu(false); }
