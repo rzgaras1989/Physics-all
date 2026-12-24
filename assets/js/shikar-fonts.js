@@ -15,3 +15,19 @@ export function setFont(k) {
 // <button> chips that show a short sample in each font (the faces are declared in shikar.css)
 export const fontChips = (cur = getFont()) => Object.entries(FONT_SETS)
   .map(([k, f]) => `<button type="button" class="fchip${k === cur ? ' on' : ''}" data-font="${k}" aria-label="${f.name}"><span style="font-family:${f.css},sans-serif">${f.name}</span><small>${f.hint}</small></button>`).join('');
+
+// board colours: white / yellow paper keep the dark ink, the dark boards get chalk-coloured ink
+export const BOARDS = {
+  paper: { name: 'سپی', bg: '#fdfbf4', ln: '#c4d8e8', mg: '#eebebe', dark: false },
+  yellow: { name: 'زەرد', bg: '#fff3b0', ln: '#e3d48c', mg: '#e6b3b3', dark: false },
+  green: { name: 'سەوز', bg: '#21593f', ln: 'rgba(255,255,255,.13)', mg: 'rgba(255,255,255,.3)', dark: true },
+  blue: { name: 'شین', bg: '#1f3c70', ln: 'rgba(255,255,255,.13)', mg: 'rgba(255,255,255,.3)', dark: true },
+  red: { name: 'سوور', bg: '#7b2030', ln: 'rgba(255,255,255,.13)', mg: 'rgba(255,255,255,.3)', dark: true },
+  black: { name: 'ڕەش', bg: '#181a20', ln: 'rgba(255,255,255,.12)', mg: 'rgba(255,255,255,.26)', dark: true },
+};
+export function getBoard() {
+  try { const b = localStorage.getItem('pa.skboard'); return BOARDS[b] ? b : 'paper'; } catch { return 'paper'; }
+}
+export function setBoard(k) {
+  try { if (BOARDS[k]) localStorage.setItem('pa.skboard', k); } catch { /* private mode */ }
+}

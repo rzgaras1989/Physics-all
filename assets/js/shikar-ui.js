@@ -94,8 +94,8 @@ export function startPick(api, range) {
     <div class="spb-r"><span>لە</span><em class="spb-a">—</em><button data-k="a-" aria-label="یەک بلۆک بەرەو سەرەوە">${icon('up')}</button><button data-k="a+" aria-label="یەک بلۆک بەرەو خوارەوە">${icon('down')}</button></div>
     <div class="spb-r"><span>تا</span><em class="spb-b">—</em><button data-k="b-" aria-label="یەک بلۆک بەرەو سەرەوە">${icon('up')}</button><button data-k="b+" aria-label="یەک بلۆک بەرەو خوارەوە">${icon('down')}</button></div>
     <div class="spb-q"><button data-q="topic">ئەم بابەتە</button><button data-q="end">تا کۆتایی</button><button data-q="all">هەموو بەشەکە</button></div>
-    <div class="spb-f"><span>فۆنت</span>${fontChips(getFont())}</div>
-    <div class="spb-act"><button class="btn sm ghost spb-x">هەڵوەشاندنەوە</button><button class="btn sm spb-go">${icon('pen')} دروستکردنی تەختە</button></div>
+    <div class="spb-f" hidden>${fontChips(getFont())}</div>
+    <div class="spb-act"><button class="btn sm ghost spb-fb" aria-label="فۆنت">Aa فۆنت</button><button class="btn sm ghost spb-x">هەڵوەشاندنەوە</button><button class="btn sm spb-go">${icon('pen')} دروستکردنی تەختە</button></div>
   </div>`);
   api.el().appendChild(bar);
   st = { api, bar, a: null, b: null };
@@ -125,6 +125,7 @@ export function startPick(api, range) {
     blkEl(api, blocks[k[0] === 'a' ? st.a : st.b].id)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   });
   $('.spb-x', bar).onclick = stopPick;
+  $('.spb-fb', bar).onclick = () => { const f = $('.spb-f', bar); f.hidden = !f.hidden; };
   $('.spb-go', bar).onclick = () => {
     if (st.a == null) { toast('سەرەتا بلۆکێک هەڵبژێرە'); return; }
     const part = blocks.slice(st.a, st.b + 1);

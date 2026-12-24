@@ -3,11 +3,11 @@
 import { icon } from './icons.js';
 import { $, $$, h, esc, toast, confirmBox } from './ui.js';
 import { generate } from './shikar-gen.js';
-import { getFont, setFont, fontChips } from './shikar-fonts.js';
+import { getFont, setFont, fontChips, BOARDS, getBoard, setBoard } from './shikar-fonts.js';
 
 const VW = 1080, VH = 1920;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const PEN_COLORS = ['#e0262f', '#1d4ed8', '#15803d', '#111827'];
+const PEN_COLORS = ['#e0262f', '#1d4ed8', '#15803d', '#111827', '#ffffff', '#ffd43b'];
 const STAGES = { font: 'فۆنتەکان…', layout: 'دانانی بابەتەکە…', images: 'وێنەکان…', snap: 'دابەشکردن بە سەر پەڕەکاندا…', raster: 'کێشانی پەڕە', pen: 'دیاریکردنی جووڵەی قەڵەم' };
 const TURN = 1.4;   // seconds of the page turn
 
@@ -92,33 +92,40 @@ function mountPlayer(host, P, title, onClose, onFont) {
       <div class="sk-ready"><span>ڤیدیۆکە ئامادەیە</span><button class="go" data-a="save">پاشەکەوت</button><button class="go2" data-a="share">${icon('share')} ناردن</button></div>
       <button class="sk-show">☰</button>
       <button class="sk-close" aria-label="داخستن">${icon('close')}</button>
+      <div class="sk-tools">
+        <button data-tool="hand" class="on" aria-label="دەست">✋</button>
+        <button data-tool="pen" aria-label="قەڵەم">✏️</button>
+        <button data-tool="hl" aria-label="هایلایت">🖍️</button>
+        <button class="clrb" aria-label="ڕەنگی قەڵەم"><i></i></button>
+        <div class="clrs" hidden>${PEN_COLORS.map((c, i) => `<button class="clr ${i ? '' : 'on'}" data-clr="${c}" style="--c:${c}" aria-label="ڕەنگ"></button>`).join('')}</div>
+        <button class="undo" aria-label="گەڕانەوە">↶</button>
+        <button class="clear" aria-label="سڕینەوە">🗑️</button>
+      </div>
     </div>
     <div class="sk-panel">
-      <input type="range" class="seek" min="0" max="1000" value="0" aria-label="شوێنی نووسین">
-      <div class="tmr"><span class="tm-a">00:00</span><span class="tm-b">00:00</span></div>
-      <div class="row">
+      <div class="seekrow"><span class="tm-a">00:00</span><input type="range" class="seek" min="0" max="1000" value="0" aria-label="شوێنی نووسین"><span class="tm-b">00:00</span></div>
+      <div class="row main">
         <button class="rec">● تۆمار</button>
         <button class="rpause" hidden>❚❚ تۆمار</button>
-        <button class="prev">پێشوو</button>
+        <button class="prev" aria-label="پێشوو">⏮</button>
         <button class="play">▶</button>
-        <button class="next">داهاتوو</button>
+        <button class="next" aria-label="داهاتوو">⏭</button>
         <button class="rate">1×</button>
-        <button class="more" aria-label="ئامرازەکان">☰</button>
+        <button class="more" aria-label="ڕێکخستن">⚙</button>
       </div>
       <div class="extra" hidden>
-        <div class="row"><span class="lbl">خێرایی</span><input type="range" class="speed" min="0.25" max="3" step="0.05" value="1" aria-label="خێرایی"><span class="spv">1.00×</span><button class="stepb">دێڕ بە دێڕ</button></div>
-        ${NP > 1 ? `<div class="row"><span class="lbl">پەڕە</span><button class="pgp" aria-label="پەڕەی پێشوو">›</button><b class="pgn">1 / ${NP}</b><button class="pgn2" aria-label="پەڕەی داهاتوو">‹</button></div>` : ''}
-        <div class="row fonts"><span class="lbl">فۆنت</span>${fontChips(P.font)}</div>
-        <div class="row tools">
-          <button data-tool="hand" class="on" aria-label="دەست">✋</button>
-          <button data-tool="pen" aria-label="قەڵەم">✏️</button>
-          <button data-tool="hl" aria-label="هایلایت">🖍️</button>
-          ${PEN_COLORS.map((c, i) => `<button class="clr ${i ? '' : 'on'}" data-clr="${c}" style="--c:${c}" aria-label="ڕەنگ"></button>`).join('')}
-          <button class="undo" aria-label="گەڕانەوە">↶</button>
-          <button class="clear" aria-label="سڕینەوە">🗑️</button>
-          <button class="restart" aria-label="لە سەرەتاوە">↺</button>
-          <button class="hide" aria-label="شاردنەوەی پانێڵ">⛶</button>
+        <div class="grid">
+          <button data-opt="font"><b>Aa</b><span>فۆنت</span></button>
+          <button data-opt="board"><b class="bdot"></b><span>تەختە</span></button>
+          <button data-opt="speed"><b>⏱</b><span>خێرایی</span></button>
+          ${NP > 1 ? '<button data-opt="pages"><b>📄</b><span>پەڕە</span></button>' : ''}
+          <button class="restart"><b>↺</b><span>لە سەرەتا</span></button>
+          <button class="hide"><b>⛶</b><span>شاردنەوە</span></button>
         </div>
+        <div class="opt row fonts" data-for="font" hidden>${fontChips(P.font)}</div>
+        <div class="opt row boards" data-for="board" hidden>${Object.entries(BOARDS).map(([k, b]) => `<button class="bsw" data-board="${k}" style="--c:${b.bg}" aria-label="${b.name}"><span>${b.name}</span></button>`).join('')}</div>
+        <div class="opt row" data-for="speed" hidden><input type="range" class="speed" min="0.25" max="3" step="0.05" value="1" aria-label="خێرایی"><span class="spv">1.00×</span><button class="stepb">دێڕ بە دێڕ</button></div>
+        ${NP > 1 ? `<div class="opt row" data-for="pages" hidden><button class="pgp" aria-label="پەڕەی پێشوو">›</button><b class="pgn">1 / ${NP}</b><button class="pgn2" aria-label="پەڕەی داهاتوو">‹</button></div>` : ''}
       </div>
     </div>
   </div>`);
@@ -129,6 +136,8 @@ function mountPlayer(host, P, title, onClose, onFont) {
   let t = 0, playing = false, speed = 1, stepMode = false;
   let view = { x: 0, y: -96, z: 1 }, prevView = { x: 0, y: -96, z: 1 }, follow = true, dirty = true, tool = 'hand', penColor = PEN_COLORS[0];
   let raf = 0, dead = false, focus = 0;
+  let board = getBoard();
+  const T = () => BOARDS[board];
   const SB = pg.map(() => []);                 // the teacher's own pen strokes, per page
   const cs = () => SB[focus];
 
@@ -141,9 +150,23 @@ function mountPlayer(host, P, title, onClose, onFont) {
   }
 
   // ---------- ink: every pixel appears at its own moment (pixels are kept sorted by time)
+  // on a dark board the dark ink becomes chalk: grey / black -> white, colours stay but get lighter
+  function chalk(col) {
+    const out = new Uint32Array(col.length);
+    for (let i = 0; i < col.length; i++) {
+      const c = col[i];
+      let r = c & 255, g = (c >>> 8) & 255, b = (c >>> 16) & 255;
+      const a = c >>> 24, mx = Math.max(r, g, b), mn = Math.min(r, g, b), L = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      if ((mx - mn) < 64) { if (L < .85) { r = g = b = 244; } }
+      else { const t = Math.min(.8, .62 * (1 - L) + .22); r += (255 - r) * t; g += (255 - g) * t; b += (255 - b) * t; }
+      out[i] = (r | 0) | ((g | 0) << 8) | ((b | 0) << 16) | (a << 24);
+    }
+    return out;
+  }
   class Rev {
     constructor(p) {
       this.p = p;
+      this.col = T().dark ? chalk(p.col) : p.col;
       this.cv = document.createElement('canvas');
       this.cv.width = p.w; this.cv.height = p.h;
       this.g = this.cv.getContext('2d');
@@ -162,7 +185,7 @@ function mountPlayer(host, P, title, onClose, onFont) {
       let x0 = W, y0 = p.h, x1 = 0, y1 = 0;
       for (let k = a; k < b; k++) {
         const pp = p.order[k], x = pp % W, y = (pp / W) | 0;
-        r32[pp] = add ? p.col[k] : 0;
+        r32[pp] = add ? this.col[k] : 0;
         if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
       }
       this.g.putImageData(this.data, 0, 0, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
@@ -304,17 +327,19 @@ function mountPlayer(host, P, title, onClose, onFont) {
   function drawPage(i, tp, v, xOff, showStrokes = true) {
     const p = pg[i], W = p.w, H = p.h, z = v.z;
     ctx.setTransform(z, 0, 0, z, -v.x * z + xOff, -v.y * z);
-    ctx.fillStyle = '#fdfbf4';
+    const B = T();
+    ctx.fillStyle = B.bg;
     ctx.fillRect(0, -128, W, H + 128);
-    ctx.fillStyle = '#c4d8e8';
+    ctx.fillStyle = B.ln;
     for (let y = p.phase - 64 * 3; y < H; y += 64) ctx.fillRect(0, y - 1, W, 2);
-    ctx.fillStyle = '#eebebe';
+    ctx.fillStyle = B.mg;
     ctx.fillRect(W - 19, -128, 2, H + 128);
     for (const m of p.marks) {
       const k = clamp((tp - m.s) / (m.e - m.s), 0, 1);
       if (k <= 0) continue;
       const [x0, y0, x1, y1] = m.r, bh = (y1 - y0) / m.bands;
-      ctx.fillStyle = m.c;
+      if (B.dark && !m.d) m.d = m.c.replace(/\d+/g, (x) => Math.round(x * .5));
+      ctx.fillStyle = B.dark ? m.d : m.c;
       for (let b = 0; b < m.bands; b++) {
         const w = (x1 - x0) * clamp(k * m.bands - b, 0, 1);
         if (w > 0) ctx.fillRect(b % 2 ? x0 : x1 - w, y0 + b * bh, w, bh + .6);
@@ -326,7 +351,8 @@ function mountPlayer(host, P, title, onClose, onFont) {
     if (!showStrokes) return;
     ctx.lineCap = ctx.lineJoin = 'round';
     for (const s of SB[i]) {
-      ctx.globalCompositeOperation = s.tool === 'hl' ? 'multiply' : 'source-over';
+      ctx.globalCompositeOperation = s.tool === 'hl' && !B.dark ? 'multiply' : 'source-over';
+      ctx.globalAlpha = s.tool === 'hl' && B.dark ? .4 : 1;
       ctx.strokeStyle = s.tool === 'hl' ? '#ffe45c' : s.color;
       ctx.lineWidth = s.tool === 'hl' ? 36 : 7;
       ctx.beginPath();
@@ -335,6 +361,7 @@ function mountPlayer(host, P, title, onClose, onFont) {
       ctx.stroke();
     }
     ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
   }
   function draw() {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -382,7 +409,7 @@ function mountPlayer(host, P, title, onClose, onFont) {
     const moved = moveCamera(dt);
     if (dirty || playing || moved || rec) { draw(); dirty = false; }
     const label = playing ? '❚❚' : '▶';
-    if (label !== playLabel) q('.play').textContent = playLabel = label;
+    if (label !== playLabel) { q('.play').textContent = playLabel = label; wrap.classList.toggle('pl', playing); }
     updateBadge();
     raf = requestAnimationFrame(loop);
   }
@@ -410,19 +437,39 @@ function mountPlayer(host, P, title, onClose, onFont) {
   q('.speed').oninput = (e) => setSpeed(Number(e.target.value));
   const RATES = [0.5, 0.75, 1, 1.5, 2];
   q('.rate').onclick = () => setSpeed(RATES.find((v) => v > speed + .001) ?? RATES[0]);
-  q('.more').onclick = () => { q('.extra').hidden = !q('.extra').hidden; q('.more').classList.toggle('on', !q('.extra').hidden); fit(); };
+  q('.more').onclick = () => { q('.extra').hidden = !q('.extra').hidden; q('.more').classList.toggle('on', !q('.extra').hidden); };
+  // settings: one small button per setting, its choices open in a single row below
+  $$('[data-opt]', wrap).forEach((b) => b.onclick = () => {
+    const on = !b.classList.contains('on');
+    $$('[data-opt]', wrap).forEach((o) => o.classList.toggle('on', o === b && on));
+    $$('.opt', wrap).forEach((o) => { o.hidden = !(on && o.dataset.for === b.dataset.opt); });
+  });
+  const paintBoard = () => {
+    $$('[data-board]', wrap).forEach((b) => b.classList.toggle('on', b.dataset.board === board));
+    wrap.querySelector('.bdot').style.setProperty('--c', T().bg);
+  };
+  $$('[data-board]', wrap).forEach((b) => b.onclick = () => {
+    board = b.dataset.board; setBoard(board); revs.clear(); dirty = true; paintBoard();
+    // a dark board needs light pen colours: switch away from black ink
+    if (T().dark && penColor === '#111827') { const w = wrap.querySelector('[data-clr="#ffffff"]'); w?.click(); }
+  });
+  paintBoard();
+  q('.clrb').onclick = () => { q('.clrs').hidden = !q('.clrs').hidden; };
   q('.stepb').onclick = () => { stepMode = !stepMode; q('.stepb').classList.toggle('on', stepMode); };
   $$('[data-tool]', wrap).forEach((b) => b.onclick = () => { tool = b.dataset.tool; $$('[data-tool]', wrap).forEach((o) => o.classList.toggle('on', o === b)); });
+  const paintPen = () => { q('.clrb i').style.background = penColor; };
   $$('[data-clr]', wrap).forEach((b) => b.onclick = () => {
     penColor = b.dataset.clr; $$('[data-clr]', wrap).forEach((o) => o.classList.toggle('on', o === b));
+    q('.clrs').hidden = true; paintPen();
     if (tool === 'hand') $('[data-tool=pen]', wrap).click();
   });
+  paintPen();
   q('.undo').onclick = () => { cs().pop(); dirty = true; };
   q('.clear').onclick = () => { cs().length = 0; dirty = true; };
   $$('.fchip', wrap).forEach((b) => b.onclick = () => { if (b.dataset.font !== P.font) onFont?.(b.dataset.font); });
   function fit() {
     const st = q('.sk-stage');
-    const w = Math.min(st.clientWidth, st.clientHeight * VW / VH);
+    const w = Math.min(st.clientWidth, st.clientHeight * VW / VH);   // full width of the screen on a phone
     cv.style.width = w + 'px';
     cv.style.height = w * VH / VW + 'px';
     dirty = true;
