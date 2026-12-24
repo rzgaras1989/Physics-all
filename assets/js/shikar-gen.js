@@ -1,39 +1,46 @@
-// Board page generator: booklet blocks -> handwriting page.
-//   1. lay the blocks out on a 1080 px wide ruled page with handwriting fonts (in a hidden iframe)
-//   2. fit tables / formulas to the page, snap text lines to the ruled lines
-//   3. collect where every word and formula part is (the writing order = reading order of the document)
-//   4. draw the page to a bitmap, then the worker (shikar-engine.js) works out the pen strokes and the timing
+// Board page generator: booklet blocks -> handwritten pages.
+//   1. lay ALL blocks out once on a 1080 px wide ruled page with handwriting fonts (hidden iframe),
+//      fit tables / formulas to the page width
+//   2. cut the document into pages (about one screen of the video each, never inside a block)
+//   3. per page: snap text lines to the ruled lines, collect where every word / formula part is
+//      (writing order = reading order), draw the page to a bitmap
+//   4. the worker (shikar-engine.js) works out the pen strokes and timing of every page
 import { renderBlock, fitOne, fitInline } from './render.js';
 import { mediaUrl, BASE } from './store.js';
+import { FONT_SETS, DEFAULT_FONT } from './shikar-fonts.js';
 
 export const PAGE_W = 1080;
 export const LINE = 64;
-const FONTS = [
-  ['PPA', 'assets/fonts/board/ppa.woff2', 'U+0600-06FF,U+0750-077F,U+FB50-FDFF,U+FE70-FEFC,U+200C-200F'],
-  ['PPL', 'assets/fonts/board/ppl.woff2', 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215'],
-  ['PPG', 'assets/fonts/board/ppg.woff2', 'U+0370-03FF'],
-  ['PPM', 'assets/fonts/board/ppm.woff2', 'U+0302-0303,U+0305,U+0307-0308,U+0330,U+0391-03A1,U+03A3-03A9,U+03B1-03C9,U+03D1,U+03D5-03D6,U+03F0-03F1,U+03F4-03F5,U+2034-2037,U+2057,U+20D0-20DC,U+20E1,U+20E5-20EF,U+2102,U+210A-210E,U+2110-2112,U+2115,U+2119-211D,U+2124,U+2128,U+212C-212D,U+212F-2131,U+2133-2138,U+213C-2140,U+2145-2149,U+2190,U+2192,U+2194-21EA,U+2200-22FF,U+2300-23FF,U+25A0-25FF,U+27C0-27FF,U+2900-297F,U+2A00-2AFF'],
-];
-let faceCache = null;
-async function faces() {
-  if (faceCache) return faceCache;
-  const b64 = async (u) => {
-    const r = await fetch(BASE + u);
-    if (!r.ok) throw new Error('font ' + u);
+export const MAX_PAGES = 40;
+const CAP = 1860;                      // usable page height before a new page starts
+const AR_RANGE = 'U+0600-06FF,U+0750-077F,U+FB50-FDFF,U+FE70-FEFC,U+200C-200F';
+const LAT_RANGE = 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215';
+const PPM_RANGE = 'U+0302-0303,U+0305,U+0307-0308,U+0330,U+0391-03A1,U+03A3-03A9,U+03B1-03C9,U+03D1,U+03D5-03D6,U+03F0-03F1,U+03F4-03F5,U+2034-2037,U+2057,U+20D0-20DC,U+20E1,U+20E5-20EF,U+2102,U+210A-210E,U+2110-2112,U+2115,U+2119-211D,U+2124,U+2128,U+212C-212D,U+212F-2131,U+2133-2138,U+213C-2140,U+2145-2149,U+2190,U+2192,U+2194-21EA,U+2200-22FF,U+2300-23FF,U+25A0-25FF,U+27C0-27FF,U+2900-297F,U+2A00-2AFF';
+const tick = () => new Promise((r) => setTimeout(r, 16));
+
+const faceCache = new Map();
+async function faces(key) {
+  if (faceCache.has(key)) return faceCache.get(key);
+  const F = FONT_SETS[key];
+  const b64 = async (f) => {
+    const r = await fetch(BASE + 'assets/fonts/board/' + f);
+    if (!r.ok) throw new Error('font ' + f);
     const a = new Uint8Array(await r.arrayBuffer());
     let s = '';
     for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000));
     return btoa(s);
   };
-  const out = await Promise.all(FONTS.map(async ([n, u, r]) => `@font-face{font-family:${n};src:url(data:font/woff2;base64,${await b64(u)}) format("woff2");font-weight:100 900;unicode-range:${r}}`));
-  faceCache = out.join('\n');
-  return faceCache;
+  const list = [['AR', F.ar, AR_RANGE], ['LAT', F.lat, LAT_RANGE], ['PPG', 'ppg.woff2', 'U+0370-03FF'], ['PPM', 'ppm.woff2', PPM_RANGE]];
+  const out = await Promise.all(list.map(async ([n, f, r]) => `@font-face{font-family:${n};src:url(data:font/woff2;base64,${await b64(f)}) format("woff2");font-weight:100 900;unicode-range:${r}}`));
+  const css = out.join('\n');
+  faceCache.set(key, css);
+  return css;
 }
 
-const css = (f) => f + `
+const css = (f, F) => f + `
 html,body{margin:0;background:transparent}
 .bp,.bp *{box-sizing:border-box}
-.bp{width:${PAGE_W}px;padding:56px 44px 40px 56px;direction:rtl;font-family:PPA,PPL,PPG,PPM,sans-serif;font-size:38px;line-height:${LINE}px;color:#1c1e2c;font-weight:600;font-synthesis:none}
+.bp{width:${PAGE_W}px;padding:56px 44px 40px 56px;direction:rtl;font-family:AR,LAT,PPG,PPM,sans-serif;font-size:${F.fs || 38}px;line-height:${LINE}px;color:#1c1e2c;font-weight:600;font-synthesis:none}
 .bp .blk{margin:0}
 .bp p,.bp .b-p{margin:0;text-align:start;overflow-wrap:anywhere}
 .bp .c{color:var(--cl,inherit)}
@@ -42,16 +49,17 @@ html,body{margin:0;background:transparent}
 .bp .lab{color:#d11a1a}
 .bp .mrun{unicode-bidi:isolate}
 .bp .pr{display:inline-block;width:0;height:0;vertical-align:baseline}
-.bp math{font-family:PPL,PPG,PPM,serif;font-size:1.04em}
+.bp math{font-family:AR,LAT,PPG,PPM,serif;font-size:1.04em}
 .bp .b-eq{text-align:center;margin:0}
 .bp .b-eq math{display:inline math;math-style:normal}
-.bp .b-h{margin:0;font-size:44px;line-height:${LINE}px;font-weight:700}
+.bp .b-h{margin:0;font-size:${(F.fs || 38) + 6}px;line-height:${LINE}px;font-weight:700}
 .bp .b-h .h-in{border-bottom:4px solid #2d5be3}
 .bp .b-box{border:3px solid var(--bdl,#6b7280);border-radius:16px;padding:6px 18px;margin:10px 0;display:flow-root}
 .bp .b-box:not(.has-bd){border-color:#9aa3b2}
 .bp .note-box .note-tag{display:none}
 .bp .b-img{margin:10px 0;text-align:center}
 .bp .b-img img,.bp .b-img svg{display:inline-block;max-width:100%;height:auto}
+.bp .b-img img{max-height:1500px;object-fit:contain}
 .bp .b-img figcaption{font-size:28px;line-height:44px}
 .bp .b-tw{margin:10px 0}
 .bp .b-tbl{border-collapse:collapse;width:100%;font-size:28px;line-height:42px;table-layout:auto}
@@ -59,8 +67,8 @@ html,body{margin:0;background:transparent}
 .bp .b-tbl td .b-p{line-height:42px}
 .bp .b-hr{border:0;border-top:4px solid #9aa3b2;margin:${LINE / 2 - 2}px 0}
 .bp .sol-btn,.bp button{display:none}
-.bp .dg{font-family:PPA,PPL,PPG,PPM,sans-serif;font-weight:600}
-.bp .dg .tx{fill:#1c1e2c}.bp .dg .mt{font-family:PPL,PPG,PPM,serif}.bp .dg .mb{font-weight:700}
+.bp .dg{font-family:AR,LAT,PPG,PPM,sans-serif;font-weight:600}
+.bp .dg .tx{fill:#1c1e2c}.bp .dg .mt{font-family:LAT,PPG,PPM,serif}.bp .dg .mb{font-weight:700}
 .bp .dg .ln{stroke:#1c1e2c}.bp .dg .ln.fl{fill:#1c1e2c;stroke:none}
 .bp .dg .pu{stroke:#5b2c8f}.bp .dg .fl.pu{fill:#5b2c8f;stroke:none}
 .bp .dg .gr{stroke:#12963b}.bp .dg .fl.gr{fill:#12963b;stroke:none}
@@ -112,10 +120,12 @@ async function inlineImages(el) {
   }
 }
 
-export async function layoutPage(blocks, onStage = () => {}) {
+// ---------------------------------------------------------------- the whole document, laid out once
+async function openSession(blocks, fk, onStage) {
+  const F = FONT_SETS[fk];
   onStage('font');
-  const f = await faces();
-  const CSS = css(f);
+  const f = await faces(fk);
+  const CSS = css(f, F);
   const fr = document.createElement('iframe');
   fr.setAttribute('aria-hidden', 'true');
   fr.style.cssText = `position:fixed;left:-99999px;top:0;width:${PAGE_W}px;height:4000px;border:0;visibility:hidden`;
@@ -129,6 +139,7 @@ export async function layoutPage(blocks, onStage = () => {}) {
     root.className = 'bp';
     d.body.appendChild(root);
     onStage('layout');
+    await tick();
     const flat = flatten(blocks);
     const imgCtx = { loadImage: () => {} };
     for (const b of flat) {
@@ -151,11 +162,19 @@ export async function layoutPage(blocks, onStage = () => {}) {
         if (sv) { sv.style.width = Math.min(980, Math.round((b.w || 520) * 1.3)) + 'px'; sv.style.height = 'auto'; }
       }
     }
+    // no stretched letters (tatweel) in handwriting
+    const tw = d.createTreeWalker(root, 4);
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) if (n.data.includes('\u0640')) n.data = n.data.replace(/\u0640/g, '');
+    // single-letter variables lean like handwriting in the chosen font
+    for (const mi of root.querySelectorAll('math mi')) {
+      if ([...mi.textContent.trim()].length === 1 && /[A-Za-z\u0370-\u03ff]/.test(mi.textContent)) mi.style.cssText += ';text-transform:none;font-style:italic;font-synthesis:style';
+    }
     // dark backgrounds (table headers…): ink that has no colour of its own is white there, like in Word
     for (const e of root.querySelectorAll('[style*="--bgl"]')) {
       const c = hex(e.style.getPropertyValue('--bgl'));
       if (c && 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] < 110) e.style.color = '#fff';
     }
+    onStage('images');
     await inlineImages(root);
     await d.fonts.ready;
     await new Promise((r) => setTimeout(r, 120));
@@ -169,103 +188,164 @@ export async function layoutPage(blocks, onStage = () => {}) {
     for (const b of root.querySelectorAll('.b-tw')) { const t = b.firstElementChild; if (t) fitOne(b, t, 0.62); }
     for (const b of root.querySelectorAll('.b-eq')) fitOne(b, b, 0.62);
     for (const b of root.querySelectorAll('.b-p')) if (b.querySelector('math')) fitInline(b, 0.62);
-    onStage('snap');
-    const top = () => root.getBoundingClientRect().top;
-    let phase = null;
-    for (const el of root.children) {
-      const pr = el.querySelector('.pr');
-      if (!pr) continue;
-      const y = pr.getBoundingClientRect().bottom - top();
-      if (phase === null) phase = ((y % LINE) + LINE) % LINE;
-      const want = Math.ceil((y - phase - 0.5) / LINE) * LINE + phase;
-      if (want - y > 0.5) el.style.marginTop = want - y + 'px';
-    }
-    if (phase === null) phase = 46;
-    const Hraw = Math.ceil(root.getBoundingClientRect().height);
-    const H = Math.max(1920, Hraw + 24);
-    if (H > 9000) throw new Error('toolong');
-
-    // ---- where is everything
-    const rt = root.getBoundingClientRect();
-    const R = (r) => [Math.floor(r.left - rt.left), Math.floor(r.top - rt.top), Math.ceil(r.right - rt.left), Math.ceil(r.bottom - rt.top)];
-    const leaves = [];
-    let blk = 0;
-    const push = (o) => { o.blk = blk; leaves.push(o); };
-    const words = (n) => {
-      const re = /\S+/g;
-      let m;
-      while ((m = re.exec(n.data))) {
-        const rg = d.createRange();
-        rg.setStart(n, m.index); rg.setEnd(n, m.index + m[0].length);
-        for (const r of rg.getClientRects()) if (r.width >= 1 && r.height >= 1) push({ k: 'tok', r: R(r), rtl: hasArabic(m[0]), text: true });
-      }
-    };
-    const walkMath = (m) => {
-      const rec = (e) => {
-        const t = e.localName;
-        if (t === 'mi' || t === 'mn' || t === 'mo' || t === 'mtext' || t === 'ms') {
-          const r = e.getBoundingClientRect();
-          const tx = e.textContent.trim();
-          if (tx && r.width >= 1 && r.height >= 1) push({ k: 'tok', r: R(r), rtl: hasArabic(tx), math: true });
-          return;
-        }
-        if (t === 'mspace' || t === 'mphantom') return;
-        if (t === 'mfrac') { rec(e.children[0]); push({ k: 'bar', r: R(e.getBoundingClientRect()), math: true }); if (e.children[1]) rec(e.children[1]); return; }
-        if (t === 'msqrt' || t === 'mroot' || t === 'menclose') push({ k: 'draw', r: R(e.getBoundingClientRect()), math: true });
-        for (const k of e.children) rec(k);
-      };
-      rec(m);
-    };
-    const markOf = (el, prop) => hex(el.style.getPropertyValue(prop));
-    const walk = (n) => {
-      if (n.nodeType === 3) { words(n); return; }
-      if (n.nodeType !== 1) return;
-      const t = n.localName;
-      if (n.classList.contains('pr')) return;
-      if (t === 'math') { walkMath(n); return; }
-      if (t === 'svg') { push({ k: 'draw', r: R(n.getBoundingClientRect()) }); return; }
-      if (t === 'img') { push({ k: 'pic', r: R(n.getBoundingClientRect()), step: true }); return; }
-      if (t === 'hr') { push({ k: 'draw', r: R(n.getBoundingClientRect()), step: true }); return; }
-      if (t === 'table') push({ k: 'draw', r: R(n.getBoundingClientRect()) });
-      if (n.classList.contains('b-box')) {
-        const c = markOf(n, '--bgl');
-        if (c) push({ k: 'mark', r: R(n.getBoundingClientRect()), c, bands: 3 });
-        push({ k: 'draw', r: R(n.getBoundingClientRect()) });
-      } else if (n.classList.contains('has-bg')) {
-        const c = markOf(n, '--bgl');
-        if (c) for (const r of n.getClientRects()) push({ k: 'mark', r: R(r), c, bands: r.height > 50 ? 2 : 1 });
-      }
-      if (n.classList.contains('bdg')) {
-        const c = markOf(n, '--bl');
-        if (c) for (const r of n.getClientRects()) push({ k: 'mark', r: R(r), c, bands: 1 });
-      }
-      for (const k of n.childNodes) walk(k);
-    };
-    for (const el of root.children) { walk(el); blk++; }
-    // pauses: at the end of every block and every line of text
-    for (let i = 0; i < leaves.length; i++) {
-      const a = leaves[i], b = leaves[i + 1];
-      if (!b || b.blk !== a.blk) a.step = true;
-      else if (a.text && b.text && b.r[1] - a.r[1] > 30) a.step = true;
-    }
-
-    // ---- draw it
-    onStage('raster');
-    root.style.height = H + 'px';
-    const xml = new XMLSerializer().serializeToString(root);
-    const safe = CSS.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${PAGE_W}" height="${H}"><foreignObject x="0" y="0" width="${PAGE_W}" height="${H}"><style xmlns="http://www.w3.org/1999/xhtml">${safe}</style>${xml}</foreignObject></svg>`;
-    const im = new Image();
-    await new Promise((ok, no) => { im.onload = ok; im.onerror = () => no(new Error('raster')); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
-    const cv = document.createElement('canvas');
-    cv.width = PAGE_W; cv.height = H;
-    const g = cv.getContext('2d', { willReadFrequently: true });
-    g.drawImage(im, 0, 0);
-    const pix = g.getImageData(0, 0, PAGE_W, H).data;
-    return { W: PAGE_W, H, pix, leaves, phase: phase + 6, count: flat.length };
-  } finally {
+    return { fr, d, root, CSS, count: flat.length, close: () => fr.remove() };
+  } catch (e) {
     fr.remove();
+    throw e;
   }
+}
+
+// text lines of the visible blocks sit on the ruled lines
+function snap(S, kids) {
+  const { root } = S;
+  for (const el of kids) el.style.marginTop = '';
+  const top = () => root.getBoundingClientRect().top;
+  let phase = null;
+  for (const el of kids) {
+    const pr = el.querySelector('.pr');
+    if (!pr) continue;
+    const y = pr.getBoundingClientRect().bottom - top();
+    if (phase === null) phase = ((y % LINE) + LINE) % LINE;
+    const want = Math.ceil((y - phase - 0.5) / LINE) * LINE + phase;
+    if (want - y > 0.5) el.style.marginTop = want - y + 'px';
+  }
+  return phase === null ? 46 : phase;
+}
+
+// pages: lists of child indexes [a, b)
+function paginate(S) {
+  const { root } = S;
+  const kids = [...root.children];
+  const n = kids.length;
+  if (!n) return { kids, plan: [] };
+  snap(S, kids);
+  const rt = root.getBoundingClientRect();
+  const tops = kids.map((k) => k.getBoundingClientRect().top - rt.top);
+  const bottom = rt.height - 40;
+  const hh = kids.map((_, i) => (i + 1 < n ? tops[i + 1] : bottom) - tops[i]);
+  const isH = (i) => kids[i].classList.contains('b-h');
+  const plan = [];
+  let a = 0;
+  while (a < n) {
+    let b = a, used = 96;
+    while (b < n && (b === a || used + hh[b] <= CAP)) {
+      // a heading that opens a new topic starts a fresh page when this one is already well filled
+      if (b > a && isH(b) && used > CAP * 0.78) break;
+      used += hh[b]; b++;
+    }
+    // a heading is never left alone at the bottom of a page
+    while (b - a > 1 && b < n && isH(b - 1)) b--;
+    // ... and a heading followed by one big block (picture, long table) stays together with it
+    if (b - a === 1 && isH(a) && b < n) b++;
+    plan.push([a, b]);
+    a = b;
+  }
+  return { kids, plan };
+}
+
+// ---------------------------------------------------------------- one page
+async function pageOf(S, kids, [a, b]) {
+  const { d, root, CSS } = S;
+  kids.forEach((el, i) => { el.style.display = i >= a && i < b ? '' : 'none'; });
+  const vis = kids.slice(a, b);
+  const phase = snap(S, vis);
+  const Hraw = Math.ceil(root.getBoundingClientRect().height);
+  const H = Math.max(1920, Hraw + 24);
+  if (H > 9000) throw new Error('toolong');
+
+  // ---- where is everything
+  const rt = root.getBoundingClientRect();
+  const R = (r) => [Math.floor(r.left - rt.left), Math.floor(r.top - rt.top), Math.ceil(r.right - rt.left), Math.ceil(r.bottom - rt.top)];
+  const leaves = [];
+  let blk = 0;
+  const push = (o) => { o.blk = blk; leaves.push(o); };
+  const words = (n) => {
+    const re = /\S+/g;
+    let m;
+    while ((m = re.exec(n.data))) {
+      const rg = d.createRange();
+      rg.setStart(n, m.index); rg.setEnd(n, m.index + m[0].length);
+      for (const r of rg.getClientRects()) if (r.width >= 1 && r.height >= 1) push({ k: 'tok', r: R(r), rtl: hasArabic(m[0]), text: true });
+    }
+  };
+  const walkMath = (m) => {
+    const rec = (e) => {
+      const t = e.localName;
+      if (t === 'mi' || t === 'mn' || t === 'mo' || t === 'mtext' || t === 'ms') {
+        const r = e.getBoundingClientRect();
+        const tx = e.textContent.trim();
+        if (tx && r.width >= 1 && r.height >= 1) push({ k: 'tok', r: R(r), rtl: hasArabic(tx), math: true });
+        return;
+      }
+      if (t === 'mspace' || t === 'mphantom') return;
+      if (t === 'mfrac') { rec(e.children[0]); push({ k: 'bar', r: R(e.getBoundingClientRect()), math: true }); if (e.children[1]) rec(e.children[1]); return; }
+      if (t === 'msqrt' || t === 'mroot' || t === 'menclose') push({ k: 'draw', r: R(e.getBoundingClientRect()), math: true });
+      for (const k of e.children) rec(k);
+    };
+    rec(m);
+  };
+  const markOf = (el, prop) => hex(el.style.getPropertyValue(prop));
+  const walk = (n) => {
+    if (n.nodeType === 3) { words(n); return; }
+    if (n.nodeType !== 1) return;
+    const t = n.localName;
+    if (n.classList.contains('pr')) return;
+    if (t === 'math') { walkMath(n); return; }
+    if (t === 'svg') { push({ k: 'draw', r: R(n.getBoundingClientRect()) }); return; }
+    if (t === 'img') { push({ k: 'pic', r: R(n.getBoundingClientRect()), step: true }); return; }
+    if (t === 'hr') { push({ k: 'draw', r: R(n.getBoundingClientRect()), step: true }); return; }
+    if (t === 'table') push({ k: 'draw', r: R(n.getBoundingClientRect()) });
+    if (n.classList.contains('b-box')) {
+      const c = markOf(n, '--bgl');
+      if (c) push({ k: 'mark', r: R(n.getBoundingClientRect()), c, bands: 3 });
+      push({ k: 'draw', r: R(n.getBoundingClientRect()) });
+    } else if (n.classList.contains('has-bg')) {
+      const c = markOf(n, '--bgl');
+      if (c) for (const r of n.getClientRects()) push({ k: 'mark', r: R(r), c, bands: r.height > 50 ? 2 : 1 });
+    }
+    if (n.classList.contains('bdg')) {
+      const c = markOf(n, '--bl');
+      if (c) for (const r of n.getClientRects()) push({ k: 'mark', r: R(r), c, bands: 1 });
+    }
+    for (const k of n.childNodes) walk(k);
+  };
+  for (const el of vis) { walk(el); blk++; }
+  // pauses: at the end of every block and every line of text
+  for (let i = 0; i < leaves.length; i++) {
+    const p = leaves[i], q = leaves[i + 1];
+    if (!q || q.blk !== p.blk) p.step = true;
+    else if (p.text && q.text && q.r[1] - p.r[1] > 30) p.step = true;
+  }
+
+  // ---- draw it
+  const wrap = root.cloneNode(false);
+  wrap.style.height = H + 'px';
+  for (const el of vis) wrap.appendChild(el.cloneNode(true));
+  const xml = new XMLSerializer().serializeToString(wrap);
+  const safe = CSS.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${PAGE_W}" height="${H}"><foreignObject x="0" y="0" width="${PAGE_W}" height="${H}"><style xmlns="http://www.w3.org/1999/xhtml">${safe}</style>${xml}</foreignObject></svg>`;
+  const im = new Image();
+  await new Promise((ok, no) => { im.onload = ok; im.onerror = () => no(new Error('raster')); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
+  const cv = document.createElement('canvas');
+  cv.width = PAGE_W; cv.height = H;
+  const g = cv.getContext('2d', { willReadFrequently: true });
+  g.drawImage(im, 0, 0);
+  const pix = g.getImageData(0, 0, PAGE_W, H).data;
+  return { W: PAGE_W, H, pix, leaves, phase: phase + 6 };
+}
+
+// ---------------------------------------------------------------- pen strokes (worker) -> compact page
+// the per-pixel time map becomes a list of pixels sorted by time: only the inked pixels are kept
+function compact(page, m) {
+  const val = m.out.val, ink = new Uint32Array(m.pix.buffer), N = val.length;
+  const start = new Uint32Array(65537);
+  let n = 0;
+  for (let i = 0; i < N; i++) { const v = val[i]; if (v) { start[v + 1]++; n++; } }
+  for (let v = 1; v < 65537; v++) start[v] += start[v - 1];
+  const pos = start.slice();
+  const order = new Uint32Array(n), col = new Uint32Array(n);
+  for (let i = 0; i < N; i++) { const v = val[i]; if (v) { const k = pos[v]++; order[k] = i; col[k] = ink[i]; } }
+  return { w: page.W, h: page.H, phase: page.phase, dur: m.out.dur, steps: m.out.steps, marks: m.out.marks, toks: m.out.toks, start, order, col };
 }
 
 export function runEngine(page, onProgress = () => {}) {
@@ -275,14 +355,7 @@ export function runEngine(page, onProgress = () => {}) {
       const m = e.data;
       if (m.type === 'progress') onProgress(m.v);
       else if (m.type === 'error') { w.terminate(); no(new Error(m.message)); }
-      else if (m.type === 'done') {
-        w.terminate();
-        ok({
-          w: page.W, h: page.H, phase: page.phase,
-          dur: m.out.dur, steps: m.out.steps, marks: m.out.marks, toks: m.out.toks,
-          val: m.out.val, ink: new Uint32Array(m.pix.buffer),
-        });
-      }
+      else if (m.type === 'done') { w.terminate(); ok(compact(page, m)); }
     };
     w.onerror = (e) => no(new Error(e.message || 'worker'));
     const pix = new Uint8ClampedArray(page.pix);          // own copy (can be transferred)
@@ -290,8 +363,30 @@ export function runEngine(page, onProgress = () => {}) {
   });
 }
 
-export async function generate(blocks, onStage = () => {}) {
-  const page = await layoutPage(blocks, onStage);
-  onStage('pen');
-  return runEngine(page, (v) => onStage('pen', v));
+// blocks -> { font, pages: [page…] }.  onStage(stage, fraction, { i, n })
+export async function generate(blocks, { font, onStage = () => {} } = {}) {
+  const fk = FONT_SETS[font] ? font : DEFAULT_FONT;
+  const S = await openSession(blocks, fk, onStage);
+  try {
+    onStage('snap');
+    await tick();
+    const { kids, plan } = paginate(S);
+    if (!plan.length) throw new Error('empty');
+    if (plan.length > MAX_PAGES) { const e = new Error('toomany'); e.pages = plan.length; throw e; }
+    const n = plan.length, prog = new Array(n).fill(0);
+    const report = (i) => onStage('pen', prog.reduce((s, v) => s + v, 0) / n, { i, n });
+    const jobs = [], pages = new Array(n);
+    for (let i = 0; i < n; i++) {
+      onStage('raster', i / n, { i, n });
+      await tick();
+      const pg = await pageOf(S, kids, plan[i]);
+      if (jobs.length >= 2) await jobs.shift();                // two workers at most, writing + pen overlap
+      const j = runEngine(pg, (v) => { prog[i] = v; report(i); }).then((o) => { pages[i] = o; prog[i] = 1; report(i); });
+      jobs.push(j);
+    }
+    await Promise.all(jobs);
+    return { font: fk, pages };
+  } finally {
+    S.close();
+  }
 }

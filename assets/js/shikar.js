@@ -3,11 +3,13 @@
 import { icon } from './icons.js';
 import { $, $$, h, esc, toast, confirmBox } from './ui.js';
 import { generate } from './shikar-gen.js';
+import { getFont, setFont, fontChips } from './shikar-fonts.js';
 
 const VW = 1080, VH = 1920;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const PEN_COLORS = ['#e0262f', '#1d4ed8', '#15803d', '#111827'];
-const STAGES = { font: 'فۆنتەکان…', layout: 'دانانی لاپەڕە…', snap: 'ڕێکخستنی دێڕەکان…', raster: 'کێشانی لاپەڕە…', pen: 'دیاریکردنی جووڵەی قەڵەم…' };
+const STAGES = { font: 'فۆنتەکان…', layout: 'دانانی بابەتەکە…', images: 'وێنەکان…', snap: 'دابەشکردن بە سەر پەڕەکاندا…', raster: 'کێشانی پەڕە', pen: 'دیاریکردنی جووڵەی قەڵەم' };
+const TURN = 1.4;   // seconds of the page turn
 
 let live = null;   // the one board that can be open
 function css() {
@@ -18,13 +20,11 @@ function css() {
 export async function openBoard(blocks, { title = 'شیکار' } = {}) {
   if (live) return;
   css();
-  const root = h(`<div class="sk" dir="rtl">
-    <div class="sk-wait"><div class="sk-spin"></div><b class="sk-ws">…</b><div class="sk-bar"><i></i></div><button class="sk-x2">${icon('close')} داخستن</button></div>
-  </div>`);
+  const root = h(`<div class="sk" dir="rtl"></div>`);
   document.body.appendChild(root);
   document.body.classList.add('sk-open');
   history.pushState({ sk: 1 }, '');
-  let closed = false, player = null;
+  let closed = false, player = null, gen = 0;
   const close = () => {
     if (closed) return;
     closed = true;
@@ -42,35 +42,60 @@ export async function openBoard(blocks, { title = 'شیکار' } = {}) {
   };
   addEventListener('popstate', onPop);
   live = { close: tryClose };
-  $('.sk-x2', root).onclick = () => tryClose();
 
-  const st = $('.sk-ws', root), bar = $('.sk-bar i', root);
-  try {
-    const page = await generate(blocks, (s, v) => {
-      st.textContent = STAGES[s] || s;
-      bar.style.width = s === 'pen' ? Math.round(30 + 70 * (v || 0)) + '%' : ({ font: 4, layout: 10, snap: 16, raster: 24 }[s] || 0) + '%';
-    });
-    if (closed) return;
-    $('.sk-wait', root).remove();
-    player = mountPlayer(root, page, title, () => tryClose());
-  } catch (e) {
-    console.error(e);
-    st.textContent = e.message === 'toolong' ? 'ئەم بەشە زۆر درێژە. بلۆکی کەمتر هەڵبژێرە.' : 'دروستکردنی لاپەڕەکە سەرکەوتوو نەبوو.';
-    $('.sk-spin', root)?.remove();
-  }
+  const build = async (font) => {
+    const my = ++gen;
+    root.innerHTML = `<div class="sk-wait"><div class="sk-spin"></div><b class="sk-ws">…</b><div class="sk-bar"><i></i></div><button class="sk-x2">${icon('close')} داخستن</button></div>`;
+    $('.sk-x2', root).onclick = () => tryClose();
+    const st = $('.sk-ws', root), bar = $('.sk-bar i', root);
+    try {
+      const P = await generate(blocks, {
+        font,
+        onStage: (s, v, info) => {
+          if (my !== gen) return;
+          st.textContent = (STAGES[s] || s) + (info && info.n > 1 ? ' ' + (info.i + 1) + '/' + info.n : '');
+          bar.style.width = s === 'pen' ? Math.round(20 + 80 * (v || 0)) + '%' : s === 'raster' ? Math.round(14 + 6 * (v || 0)) + '%' : ({ font: 3, layout: 6, images: 9, snap: 12 }[s] || 0) + '%';
+        },
+      });
+      if (closed || my !== gen) return;
+      $('.sk-wait', root)?.remove();
+      player = mountPlayer(root, P, title, () => tryClose(), async (k) => {
+        if (!(await player.canLeave())) return;
+        setFont(k);
+        player.destroy(); player = null;
+        build(k);
+      });
+    } catch (e) {
+      if (closed || my !== gen) return;
+      console.error(e);
+      st.textContent = e.message === 'toolong' ? 'یەک بلۆکی ئەم بەشە زۆر گەورەیە و لە یەک پەڕەدا جێ نابێتەوە.'
+        : e.message === 'toomany' ? 'ئەم بابەتە زۆر درێژە (' + e.pages + ' پەڕە). بەشێکی کەمتر هەڵبژێرە — زۆرترین 40 پەڕە.'
+        : e.message === 'empty' ? 'هیچ نووسراوێک نییە بۆ تەختەکە.'
+        : 'دروستکردنی لاپەڕەکە سەرکەوتوو نەبوو.';
+      $('.sk-spin', root)?.remove();
+    }
+  };
+  build(getFont());
 }
 
-function mountPlayer(host, P, title, onClose) {
-  const W = P.w, H = P.h, D = P.dur;
+function mountPlayer(host, P, title, onClose, onFont) {
+  const pg = P.pages, NP = pg.length;
+  // global timeline: every page writes for `dur` seconds, then the page is turned (TURN seconds)
+  const off = [];
+  let D = 0;
+  pg.forEach((p, i) => { off.push(D); D += p.dur + (i < NP - 1 ? TURN : 0); });
+  const steps = [...new Set(pg.flatMap((p, i) => [...(i ? [off[i]] : []), ...p.steps.map((x) => +(off[i] + x).toFixed(3))]))].sort((x, y) => x - y);
   const wrap = h(`<div class="sk-app">
     <div class="sk-stage"><canvas class="sk-cv" width="${VW}" height="${VH}"></canvas>
       <div class="sk-badge">● 00:00</div><div class="sk-toast"></div>
+      <div class="sk-pg" ${NP > 1 ? '' : 'hidden'}></div>
       <div class="sk-ready"><span>ڤیدیۆکە ئامادەیە</span><button class="go" data-a="save">پاشەکەوت</button><button class="go2" data-a="share">${icon('share')} ناردن</button></div>
       <button class="sk-show">☰</button>
       <button class="sk-close" aria-label="داخستن">${icon('close')}</button>
     </div>
     <div class="sk-panel">
       <input type="range" class="seek" min="0" max="1000" value="0" aria-label="شوێنی نووسین">
+      <div class="tmr"><span class="tm-a">00:00</span><span class="tm-b">00:00</span></div>
       <div class="row">
         <button class="rec">● تۆمار</button>
         <button class="rpause" hidden>❚❚ تۆمار</button>
@@ -82,6 +107,8 @@ function mountPlayer(host, P, title, onClose) {
       </div>
       <div class="extra" hidden>
         <div class="row"><span class="lbl">خێرایی</span><input type="range" class="speed" min="0.25" max="3" step="0.05" value="1" aria-label="خێرایی"><span class="spv">1.00×</span><button class="stepb">دێڕ بە دێڕ</button></div>
+        ${NP > 1 ? `<div class="row"><span class="lbl">پەڕە</span><button class="pgp" aria-label="پەڕەی پێشوو">›</button><b class="pgn">1 / ${NP}</b><button class="pgn2" aria-label="پەڕەی داهاتوو">‹</button></div>` : ''}
+        <div class="row fonts"><span class="lbl">فۆنت</span>${fontChips(P.font)}</div>
         <div class="row tools">
           <button data-tool="hand" class="on" aria-label="دەست">✋</button>
           <button data-tool="pen" aria-label="قەڵەم">✏️</button>
@@ -99,66 +126,93 @@ function mountPlayer(host, P, title, onClose) {
   const q = (s) => $(s, wrap);
   const cv = q('.sk-cv'), ctx = cv.getContext('2d');
 
-  let t = 0, shownT = -1, playing = false, speed = 1, stepMode = false;
-  let view = { x: 0, y: -96, z: 1 }, follow = true, dirty = true, tool = 'hand', penColor = PEN_COLORS[0], strokes = [];
-  let raf = 0, dead = false;
+  let t = 0, playing = false, speed = 1, stepMode = false;
+  let view = { x: 0, y: -96, z: 1 }, prevView = { x: 0, y: -96, z: 1 }, follow = true, dirty = true, tool = 'hand', penColor = PEN_COLORS[0];
+  let raf = 0, dead = false, focus = 0;
+  const SB = pg.map(() => []);                 // the teacher's own pen strokes, per page
+  const cs = () => SB[focus];
 
-  // ---------- ink: every pixel appears at its own moment
-  const reveal = document.createElement('canvas');
-  reveal.width = W; reveal.height = H;
-  const rg = reveal.getContext('2d');
-  const ink32 = P.ink, val = P.val;
-  const count = new Uint32Array(65536);
-  for (let i = 0; i < val.length; i++) if (val[i]) count[val[i]]++;
-  const start = new Uint32Array(65537);
-  for (let v = 1; v < 65536; v++) start[v + 1] = start[v] + count[v];
-  const order = new Uint32Array(start[65536]);
-  { const pos = start.slice(); for (let i = 0; i < val.length; i++) if (val[i]) order[pos[val[i]]++] = i; }
-  const rdata = rg.createImageData(W, H);
-  const r32 = new Uint32Array(rdata.data.buffer);
-  let shown = 0;
-  function updateInk() {
-    if (t === shownT) return;
-    shownT = t;
-    const qv = t >= D ? 65535 : t <= 0 ? 0 : Math.floor(t / D * 65533) + 1;
-    const n = start[Math.min(qv + 1, 65536)];
-    if (n === shown) return;
-    const a = Math.min(n, shown), b = Math.max(n, shown), add = n > shown;
-    let x0 = W, y0 = H, x1 = 0, y1 = 0;
-    for (let k = a; k < b; k++) {
-      const p = order[k], x = p % W, y = (p / W) | 0;
-      r32[p] = add ? ink32[p] : 0;
-      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  // ---------- where is t: page i, time inside the page tp, page-turn progress u (-1 when not turning)
+  function loc(x) {
+    let i = 0;
+    for (let k = NP - 1; k >= 0; k--) if (x >= off[k] - 1e-6) { i = k; break; }
+    const tp = x - off[i];
+    return tp > pg[i].dur && i < NP - 1 ? { i, tp: pg[i].dur, u: Math.min(1, (tp - pg[i].dur) / TURN) } : { i, tp: Math.min(tp, pg[i].dur), u: -1 };
+  }
+
+  // ---------- ink: every pixel appears at its own moment (pixels are kept sorted by time)
+  class Rev {
+    constructor(p) {
+      this.p = p;
+      this.cv = document.createElement('canvas');
+      this.cv.width = p.w; this.cv.height = p.h;
+      this.g = this.cv.getContext('2d');
+      this.data = this.g.createImageData(p.w, p.h);
+      this.r32 = new Uint32Array(this.data.data.buffer);
+      this.shown = 0; this.at = -1;
     }
-    rg.putImageData(rdata, 0, 0, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
-    shown = n;
+    update(tp) {
+      if (tp === this.at) return;
+      this.at = tp;
+      const { p, r32 } = this, W = p.w, Dp = p.dur;
+      const qv = tp >= Dp ? 65535 : tp <= 0 ? 0 : Math.floor(tp / Dp * 65533) + 1;
+      const n = p.start[Math.min(qv + 1, 65536)];
+      if (n === this.shown) return;
+      const a = Math.min(n, this.shown), b = Math.max(n, this.shown), add = n > this.shown;
+      let x0 = W, y0 = p.h, x1 = 0, y1 = 0;
+      for (let k = a; k < b; k++) {
+        const pp = p.order[k], x = pp % W, y = (pp / W) | 0;
+        r32[pp] = add ? p.col[k] : 0;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
+      this.g.putImageData(this.data, 0, 0, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+      this.shown = n;
+    }
+  }
+  const revs = new Map();
+  function rev(i) {
+    let r = revs.get(i);
+    if (!r) {
+      r = new Rev(pg[i]);
+      revs.set(i, r);
+      for (const k of [...revs.keys()]) if (Math.abs(k - i) > 1) revs.delete(k);    // only this page and its neighbours stay in memory
+    }
+    return r;
   }
 
   // ---------- pen
   function penPos() {
-    const K = P.toks;
+    const L = loc(t);
+    if (L.u >= 0) return null;
+    const K = pg[L.i].toks, tp = L.tp;
     if (!K.length) return null;
     let lo = 0, hi = K.length - 1, i = -1;
-    while (lo <= hi) { const m = (lo + hi) >> 1; if (K[m][0] <= t) { i = m; lo = m + 1; } else hi = m - 1; }
+    while (lo <= hi) { const m = (lo + hi) >> 1; if (K[m][0] <= tp) { i = m; lo = m + 1; } else hi = m - 1; }
     if (i < 0) return { x: K[0][2][0], y: K[0][2][1] };
     const [s, e, p] = K[i], n = p.length / 2;
-    if (t <= e) {
-      const u = (t - s) / Math.max(1e-6, e - s) * (n - 1);
+    if (tp <= e) {
+      const u = (tp - s) / Math.max(1e-6, e - s) * (n - 1);
       const j = Math.min(n - 2, Math.floor(u)), f = u - j;
       if (n < 2) return { x: p[0], y: p[1] };
       return { x: p[2 * j] + (p[2 * j + 2] - p[2 * j]) * f, y: p[2 * j + 1] + (p[2 * j + 3] - p[2 * j + 1]) * f };
     }
     if (i + 1 >= K.length) return null;
     const next = K[i + 1];
-    let u = clamp((t - e) / Math.max(1e-6, next[0] - e), 0, 1);
+    let u = clamp((tp - e) / Math.max(1e-6, next[0] - e), 0, 1);
     u = u * u * (3 - 2 * u);
     return { x: p[2 * n - 2] + (next[2][0] - p[2 * n - 2]) * u, y: p[2 * n - 1] + (next[2][1] - p[2 * n - 1]) * u };
   }
   function drawPen(x, y) {
     ctx.save();
+    // nib on the writing point, the pen leans down and to the right like a hand writing on the board:
+    // its body covers only the empty space below the line
     ctx.translate(x, y);
-    ctx.rotate(-55 * Math.PI / 180);
-    ctx.scale(.25, .25);
+    ctx.rotate(64 * Math.PI / 180);
+    ctx.scale(.23, .23);
+    ctx.shadowColor = 'rgba(0,0,0,.28)';
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetX = 10;
+    ctx.shadowOffsetY = 12;
     const poly = (pts, c) => { ctx.beginPath(); pts.forEach(([a, b], i) => i ? ctx.lineTo(a, b) : ctx.moveTo(a, b)); ctx.closePath(); ctx.fillStyle = c; ctx.fill(); };
     poly([[0, 0], [130, -46], [130, 46]], '#d6a846');
     poly([[0, 0], [45, -6], [45, 6]], '#282828');
@@ -171,67 +225,143 @@ function mountPlayer(host, P, title, onClose) {
   }
 
   // ---------- camera
-  const minZ = Math.min(1, VH / H);
+  const minZ = () => Math.min(1, VH / pg[focus].h);
   function clampView() {
+    const W = pg[focus].w, H = pg[focus].h;
     const vw = VW / view.z, vh = VH / view.z;
     view.x = vw >= W ? (W - vw) / 2 : clamp(view.x, 0, W - vw);
     view.y = vh >= H ? (H - vh) / 2 : clamp(view.y, -96, H - vh);
   }
+  // The camera keeps still while the pen writes. Only when the pen gets near the bottom edge (or the side edge
+  // when zoomed in) the view moves by half a screen — smoothly, once — and stays still again.
+  let cam = null, snapCam = true;
+  function wantCamera(pen) {
+    const P = pg[focus], z = view.z, vw = VW / z, vh = VH / z;
+    const my = vh * .1, mx = vw * .06, stepY = vh / 2, stepX = vw / 2, top = -96;
+    let { x, y } = view;
+    if (pen.y > y + vh - my) {                                  // below the view: smallest half-screen step that shows the pen
+      const k = Math.ceil((pen.y - top - vh + my) / stepY);
+      y = top + k * stepY;
+    } else if (pen.y < y + my * .5) {                           // above (after going back): largest step that shows the pen
+      const k = Math.max(0, Math.floor((pen.y - top - my) / stepY));
+      y = top + k * stepY;
+    }
+    if (vw < P.w) {
+      // Kurdish is written from the right: the first view sits on the right edge, steps go to the left
+      if (pen.x < x + mx || pen.x > x + vw - mx) {
+        const base = P.w - vw;
+        let best = base, bd = 1e9;
+        for (let k = 0; k <= Math.ceil(base / stepX) + 1; k++) {
+          const xk = Math.max(0, base - k * stepX);
+          const inside = pen.x >= xk + mx && pen.x <= xk + vw - mx;
+          const d = inside ? Math.abs(xk - x) : 1e6 + Math.abs(pen.x - (xk + vw / 2));
+          if (d < bd) { bd = d; best = xk; }
+        }
+        x = best;
+      }
+    }
+    const keep = view;
+    view = { x, y, z };
+    clampView();
+    const out = view;
+    view = keep;
+    return out;
+  }
   function moveCamera(dt) {
+    if (cam) {
+      cam.t += dt;
+      const u = clamp(cam.t / cam.dur, 0, 1), e = u * u * (3 - 2 * u);
+      view.x = cam.x0 + (cam.x1 - cam.x0) * e;
+      view.y = cam.y0 + (cam.y1 - cam.y0) * e;
+      if (u >= 1) cam = null;
+      return true;
+    }
     if (!follow) return false;
     const pen = penPos();
     if (!pen) return false;
-    const old = view;
-    view = { x: pen.x - VW / view.z * .5, y: pen.y - VH / view.z * .55, z: view.z };
+    const g = wantCamera(pen);
+    if (Math.abs(g.x - view.x) + Math.abs(g.y - view.y) < 1) { snapCam = false; return false; }
+    if (snapCam || !playing) { view.x = g.x; view.y = g.y; snapCam = false; return true; }
+    cam = { x0: view.x, y0: view.y, x1: g.x, y1: g.y, t: 0, dur: .9 };
+    return true;
+  }
+  // a new page is in front of the camera: start at its top
+  function enterPage(i) {
+    prevView = { ...view };
+    focus = i;
+    cam = null; snapCam = true;
+    view = { x: 0, y: -96, z: clamp(view.z, minZ(), 4) };
+    follow = true;
     clampView();
-    const g = view;
-    view = old;
-    const k = 1 - Math.exp(-dt * 3);
-    const dx = (g.x - view.x) * k, dy = (g.y - view.y) * k;
-    view.x += dx; view.y += dy;
-    return Math.abs(dx) + Math.abs(dy) > .05;
+    if (NP > 1) {
+      q('.sk-pg').textContent = 'پەڕە ' + (i + 1) + ' / ' + NP;
+      const n = wrap.querySelector('.pgn'); if (n) n.textContent = (i + 1) + ' / ' + NP;
+    }
+    dirty = true;
   }
 
   // ---------- drawing
-  function draw() {
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#343c52';
-    ctx.fillRect(0, 0, VW, VH);
-    const z = view.z;
-    ctx.setTransform(z, 0, 0, z, -view.x * z, -view.y * z);
+  function drawPage(i, tp, v, xOff, showStrokes = true) {
+    const p = pg[i], W = p.w, H = p.h, z = v.z;
+    ctx.setTransform(z, 0, 0, z, -v.x * z + xOff, -v.y * z);
     ctx.fillStyle = '#fdfbf4';
     ctx.fillRect(0, -128, W, H + 128);
     ctx.fillStyle = '#c4d8e8';
-    for (let y = P.phase - 64 * 3; y < H; y += 64) ctx.fillRect(0, y - 1, W, 2);
+    for (let y = p.phase - 64 * 3; y < H; y += 64) ctx.fillRect(0, y - 1, W, 2);
     ctx.fillStyle = '#eebebe';
     ctx.fillRect(W - 19, -128, 2, H + 128);
-    for (const m of P.marks) {
-      const p = clamp((t - m.s) / (m.e - m.s), 0, 1);
-      if (p <= 0) continue;
+    for (const m of p.marks) {
+      const k = clamp((tp - m.s) / (m.e - m.s), 0, 1);
+      if (k <= 0) continue;
       const [x0, y0, x1, y1] = m.r, bh = (y1 - y0) / m.bands;
       ctx.fillStyle = m.c;
-      for (let k = 0; k < m.bands; k++) {
-        const w = (x1 - x0) * clamp(p * m.bands - k, 0, 1);
-        if (w > 0) ctx.fillRect(k % 2 ? x0 : x1 - w, y0 + k * bh, w, bh + .6);
+      for (let b = 0; b < m.bands; b++) {
+        const w = (x1 - x0) * clamp(k * m.bands - b, 0, 1);
+        if (w > 0) ctx.fillRect(b % 2 ? x0 : x1 - w, y0 + b * bh, w, bh + .6);
       }
     }
-    ctx.drawImage(reveal, 0, 0);
+    const r = rev(i);
+    r.update(tp);
+    ctx.drawImage(r.cv, 0, 0);
+    if (!showStrokes) return;
     ctx.lineCap = ctx.lineJoin = 'round';
-    for (const s of strokes) {
+    for (const s of SB[i]) {
       ctx.globalCompositeOperation = s.tool === 'hl' ? 'multiply' : 'source-over';
       ctx.strokeStyle = s.tool === 'hl' ? '#ffe45c' : s.color;
       ctx.lineWidth = s.tool === 'hl' ? 36 : 7;
       ctx.beginPath();
       ctx.moveTo(s.pts[0].x, s.pts[0].y);
-      for (const p of s.pts) ctx.lineTo(p.x + .01, p.y);
+      for (const pt of s.pts) ctx.lineTo(pt.x + .01, pt.y);
       ctx.stroke();
     }
     ctx.globalCompositeOperation = 'source-over';
-    if (playing) { const pen = penPos(); if (pen) drawPen(pen.x, pen.y); }
+  }
+  function draw() {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#343c52';
+    ctx.fillRect(0, 0, VW, VH);
+    const L = loc(t);
+    if (L.u < 0) {
+      drawPage(L.i, L.tp, view, 0);
+      if (playing) { const pen = penPos(); if (pen) { ctx.setTransform(view.z, 0, 0, view.z, -view.x * view.z, -view.y * view.z); drawPen(pen.x, pen.y); } }
+    } else {
+      // the finished page slides out to the right, the next one comes in from the left
+      const e = L.u * L.u * (3 - 2 * L.u);
+      drawPage(L.i, pg[L.i].dur, prevView, e * VW);
+      drawPage(L.i + 1, 0, view, (e - 1) * VW);
+    }
   }
 
   // ---------- main loop
   let last = performance.now(), playLabel = '';
+  const mmss = (x) => { const s = Math.max(0, Math.round(x)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+  q('.tm-b').textContent = mmss(D);
+  if (NP > 1) { q('.sk-pg').textContent = 'پەڕە 1 / ' + NP; }
+  wrap._sk = { off, D, TURN, pages: NP, view: () => ({ ...view }), speed: (v) => setSpeed(v) };   // for tests
+  function syncTime() {
+    q('.seek').value = Math.round(t / D * 1000);
+    q('.tm-a').textContent = mmss(t);
+  }
   function loop(now) {
     if (dead) return;
     const dt = Math.min(.1, Math.max(0, (now - last) / 1000));
@@ -239,14 +369,16 @@ function mountPlayer(host, P, title, onClose) {
     if (playing) {
       let nt = t + dt * speed;
       if (stepMode) {
-        const b = P.steps.find((s) => s > t + .001);
+        const b = steps.find((s) => s > t + .001);
         if (b !== undefined && nt >= b) { nt = b; playing = false; dirty = true; }
       }
       if (nt >= D) { nt = D; playing = false; dirty = true; }
       t = nt;
-      q('.seek').value = Math.round(t / D * 1000);
+      syncTime();
     }
-    updateInk();
+    const L = loc(t);
+    const want = L.u >= 0 ? L.i + 1 : L.i;
+    if (want !== focus) enterPage(want);
     const moved = moveCamera(dt);
     if (dirty || playing || moved || rec) { draw(); dirty = false; }
     const label = playing ? '❚❚' : '▶';
@@ -257,12 +389,23 @@ function mountPlayer(host, P, title, onClose) {
 
   // ---------- controls
   function toggle() { if (t >= D) t = 0; playing = !playing; if (playing) follow = true; dirty = true; }
-  function jump(v) { t = clamp(v, 0, D); playing = false; follow = true; dirty = true; q('.seek').value = Math.round(t / D * 1000); }
+  function jump(v) {
+    const was = focus;
+    t = clamp(v, 0, D); playing = false; follow = true; dirty = true; cam = null; snapCam = true;
+    const L = loc(t);
+    if (L.u >= 0 || L.i !== was) { view = { x: 0, y: -96, z: view.z }; prevView = { x: 0, y: -96, z: 1 }; }
+    syncTime();
+  }
   q('.play').onclick = toggle;
-  q('.restart').onclick = () => { strokes = []; view.z = 1; jump(0); };
-  q('.next').onclick = () => { const b = P.steps.find((s) => s > t + .05); jump(b === undefined ? D : b); };
-  q('.prev').onclick = () => { const b = P.steps.filter((s) => s < t - .4); jump(b.length ? b[b.length - 1] : 0); };
+  q('.restart').onclick = () => { SB.forEach((a) => (a.length = 0)); view.z = 1; jump(0); };
+  q('.next').onclick = () => { const b = steps.find((s) => s > t + .05); jump(b === undefined ? D : b); };
+  q('.prev').onclick = () => { const b = steps.filter((s) => s < t - .4); jump(b.length ? b[b.length - 1] : 0); };
   q('.seek').oninput = (e) => jump(e.target.value / 1000 * D);
+  const pgp = wrap.querySelector('.pgp'), pgn2 = wrap.querySelector('.pgn2');
+  if (pgp) {
+    pgp.onclick = () => { const L = loc(t); jump(L.i > 0 && L.tp > 1 ? off[L.i] : off[Math.max(0, L.i - 1)]); };
+    pgn2.onclick = () => { const L = loc(t); jump(L.i < NP - 1 ? off[L.i + 1] : D); };
+  }
   function setSpeed(v) { speed = v; q('.speed').value = v; q('.spv').textContent = v.toFixed(2) + '×'; q('.rate').textContent = +v.toFixed(2) + '×'; }
   q('.speed').oninput = (e) => setSpeed(Number(e.target.value));
   const RATES = [0.5, 0.75, 1, 1.5, 2];
@@ -274,8 +417,9 @@ function mountPlayer(host, P, title, onClose) {
     penColor = b.dataset.clr; $$('[data-clr]', wrap).forEach((o) => o.classList.toggle('on', o === b));
     if (tool === 'hand') $('[data-tool=pen]', wrap).click();
   });
-  q('.undo').onclick = () => { strokes.pop(); dirty = true; };
-  q('.clear').onclick = () => { strokes = []; dirty = true; };
+  q('.undo').onclick = () => { cs().pop(); dirty = true; };
+  q('.clear').onclick = () => { cs().length = 0; dirty = true; };
+  $$('.fchip', wrap).forEach((b) => b.onclick = () => { if (b.dataset.font !== P.font) onFont?.(b.dataset.font); });
   function fit() {
     const st = q('.sk-stage');
     const w = Math.min(st.clientWidth, st.clientHeight * VW / VH);
@@ -301,9 +445,9 @@ function mountPlayer(host, P, title, onClose) {
     pts.set(e.pointerId, c);
     if (pts.size === 1) {
       gesture = { start: c, last: c, at: performance.now(), moved: false, pinch: null, stroke: null };
-      if (tool !== 'hand') { gesture.stroke = { tool, color: penColor, pts: [toPage(c)] }; strokes.push(gesture.stroke); }
+      if (tool !== 'hand') { gesture.stroke = { tool, color: penColor, pts: [toPage(c)] }; cs().push(gesture.stroke); }
     } else if (pts.size === 2 && gesture) {
-      if (gesture.stroke && gesture.stroke.pts.length < 8) strokes.pop();
+      if (gesture.stroke && gesture.stroke.pts.length < 8) cs().pop();
       gesture.stroke = null;
       const i = pinchInfo();
       gesture.pinch = { d: i.d, z: view.z, at: toPage(i.m) };
@@ -318,7 +462,7 @@ function mountPlayer(host, P, title, onClose) {
     if (gesture.pinch) {
       if (pts.size < 2) return;
       const i = pinchInfo(), g = gesture.pinch;
-      view.z = clamp(g.z * i.d / g.d, minZ, 4);
+      view.z = clamp(g.z * i.d / g.d, minZ(), 4);
       view.x = g.at.x - i.m.x / view.z;
       view.y = g.at.y - i.m.y / view.z;
       clampView();
@@ -447,6 +591,6 @@ function mountPlayer(host, P, title, onClose) {
       if (blob && !saved) return confirmBox('ڤیدیۆی تۆمارکراو پاشەکەوت نەکراوە. دەتەوێت دایبخەیت و بیسڕیتەوە؟', { ok: 'بسڕەوە', danger: true });
       return true;
     },
-    destroy() { dead = true; cancelAnimationFrame(raf); ro.disconnect(); wake?.release?.().catch(() => {}); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); },
+    destroy() { dead = true; wrap.remove(); cancelAnimationFrame(raf); ro.disconnect(); wake?.release?.().catch(() => {}); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); },
   };
 }

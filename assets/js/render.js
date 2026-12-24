@@ -16,6 +16,12 @@ function contentW(box) {
   return r > l ? r - l : 0;
 }
 function over(box) { return box.scrollWidth > box.clientWidth + 0.5 || contentW(box) > box.clientWidth + 0.5; }
+// smallest allowed type size (as a fraction of the box's size): 62% like a printed page, less when the reader chose
+// a big font, so that nothing is ever cut off or needs sideways scrolling; never below ~9.5px
+export function floorOf(el) {
+  const px = parseFloat(getComputedStyle(el).fontSize) || 16;
+  return Math.min(0.62, Math.max(0.3, 9.5 / px));
+}
 export function fitOne(box, target, min) {
   target.style.fontSize = '';
   if (!box.clientWidth || !over(box)) return;
@@ -30,32 +36,46 @@ export function fitOne(box, target, min) {
     target.style.fontSize = f.toFixed(2) + 'em';
     if (!over(box)) return;
   }
+  // still too wide at the smallest size: break the formula into lines wherever it is allowed
+  if (box.classList.contains('b-eq') && (box._brk || 0) < 3) {
+    box._brk = (box._brk || 0) + 1;
+    let any = false;
+    for (const m of [...box.querySelectorAll('math')]) if (breakMath(m, 'rel') || breakMath(m, 'gap') || breakMath(m, 'op') || breakMath(m, 'grp')) any = true;
+    if (any) fitOne(box, target, min);
+  }
 }
 // long formulas are one big formula that cannot wrap; break them into pieces so the line wraps like normal
 // text (left-to-right inside, pieces stay in order). "gap": at wide gaps / commas (given data lines);
 // "rel": before each = or arrow (long calculation chains).
 const SEP = /^[,،;؛]$/;
-const REL = /^[=⟹⇒⟶→≈⟺⇔]$/;
+const REL = /^[=⟹⇒⟶→≈≅≃≡≠≤≥<>⟺⇔]$/;
+const OP = /^[=⟹⇒⟶→≈≅≃≡≠≤≥<>⟺⇔+−]$/;   // last resort: also before + and −
 function breakMath(m, mode) {
-  if (m.children.length < (mode === 'gap' ? 10 : 6)) return false;
+  if (m.children.length < (mode === 'gap' ? 10 : mode === 'grp' ? 2 : 6)) return false;
   const kids = [...m.children];
   const groups = [[]];
   const cut = (i) => { while (kids[i + 1]?.localName === 'mspace') i++; if (i < kids.length - 1) groups.push([]); return i; };
   for (let i = 0; i < kids.length; i++) {
     const c = kids[i];
     const last = groups[groups.length - 1];
-    if (mode === 'rel') {
-      if (c.localName === 'mo' && REL.test(c.textContent.trim()) && last.length > 1) groups.push([]);
+    if (mode === 'grp') {                                   // last resort: "(…)(…)" pieces one under the other
+      const f = c.localName === 'mrow' ? c.firstElementChild : null;
+      if (f && f.localName === 'mo' && f.textContent.trim() === '(' && last.length) groups.push([]);
+      groups[groups.length - 1].push(c);
+      continue;
+    }
+    if (mode === 'rel' || mode === 'op') {
+      if (c.localName === 'mo' && (mode === 'op' ? OP : REL).test(c.textContent.trim()) && last.length > 1) groups.push([]);
       groups[groups.length - 1].push(c);
       continue;
     }
     if (c.localName === 'mspace') {
       const w = parseFloat(c.getAttribute('width')) || 0;
       const prev = last[last.length - 1];
-      if (last.length && (w >= 1 || (prev?.localName === 'mo' && SEP.test(prev.textContent.trim())))) { i = cut(i); continue; }
+      if (last.length && (w >= 1 || ((prev?.localName === 'mo' || prev?.localName === 'mtext') && SEP.test(prev.textContent.trim())))) { i = cut(i); continue; }
     }
     last.push(c);
-    if (c.localName === 'mo' && SEP.test(c.textContent.trim()) && kids[i + 1]?.localName !== 'mspace' && i < kids.length - 1) groups.push([]);
+    if ((c.localName === 'mo' || c.localName === 'mtext') && SEP.test(c.textContent.trim()) && kids[i + 1]?.localName !== 'mspace' && i < kids.length - 1) groups.push([]);
   }
   const parts = groups.filter((g) => g.length);
   if (parts.length < 2) return false;
@@ -83,19 +103,49 @@ function splitMath(root, block) {
       const row = cell.children.length === 1 && cell.firstElementChild.localName === 'mrow' ? cell.firstElementChild : cell;
       m.replaceChildren(...row.children);
     }
-    if ((m.getAttribute('display') === 'block') !== !!block) continue;
+    // an aligned block of lines (every row has one cell): one formula per line, each can wrap / shrink on its own
+    const t2 = m.children.length === 1 && m.firstElementChild.localName === 'mtable' ? m.firstElementChild : null;
+    if (t2 && t2.children.length > 1 && [...t2.children].every((r) => r.localName === 'mtr' && r.children.length === 1)) {
+      const lines = [...t2.children].map((r) => {
+        const cell = r.firstElementChild;
+        const row = cell.children.length === 1 && cell.firstElementChild.localName === 'mrow' ? cell.firstElementChild : cell;
+        const mm = m.cloneNode(false);
+        mm.replaceChildren(...row.children);
+        return mm;
+      });
+      m.replaceWith(...lines);
+      for (const mm of lines) breakMath(mm, 'gap');
+      continue;
+    }
+    if (block !== undefined && (m.getAttribute('display') === 'block') !== !!block) continue;
     breakMath(m, 'gap');
   }
 }
 export function fitInline(p, min) {
-  const ms = p.querySelectorAll('math');
+  const ms = [...p.querySelectorAll('math')];
   ms.forEach((m) => { m.style.fontSize = ''; });
   const avail = p.clientWidth;
   if (!avail) return;
+  let again = false;
+  // padding / margin of the badges and spans around a formula also use up the line
+  const around = (m) => {
+    let x = 0;
+    for (let e = m.parentElement; e && e !== p; e = e.parentElement) {
+      const c = getComputedStyle(e);
+      if (c.display === 'inline' || c.display === 'inline-block') x += parseFloat(c.paddingLeft) + parseFloat(c.paddingRight) + parseFloat(c.marginLeft) + parseFloat(c.marginRight) + parseFloat(c.borderLeftWidth) + parseFloat(c.borderRightWidth);
+    }
+    return x || 0;
+  };
   ms.forEach((m) => {
-    const w = m.getBoundingClientRect().width;
-    if (w > avail + 0.5) m.style.fontSize = (1.04 * Math.max(min, (avail / w) * 0.97)).toFixed(3) + 'em';
+    const w = m.getAttribute('display') === 'block' ? contentW(m) : m.getBoundingClientRect().width;
+    const ar = around(m), room = avail - ar - (ar ? 10 : 0);
+    if (w <= room + 0.5) return;
+    const k = (room / w) * 0.97;
+    // too long to shrink to a readable size: break it into pieces so it wraps like text
+    if (k < min && (breakMath(m, 'gap') || breakMath(m, 'rel') || breakMath(m, 'op') || breakMath(m, 'grp'))) { again = true; return; }
+    m.style.fontSize = (1.04 * Math.max(min, k)).toFixed(3) + 'em';
   });
+  if (again) fitInline(p, min);
 }
 function prepText(el) {
   splitMath(el);
@@ -107,9 +157,9 @@ const fitRO = typeof ResizeObserver === 'function' ? new ResizeObserver((ents) =
     const box = e.target.closest('.b-tw,.b-eq,.b-p');
     if (!box || seen.has(box)) continue;
     seen.add(box);
-    if (box.classList.contains('b-tw')) { const t = box.firstElementChild; if (t) fitOne(box, t, 0.62); }
-    else if (box.classList.contains('b-eq')) fitOne(box, box, 0.62);
-    else fitInline(box, 0.62);
+    if (box.classList.contains('b-tw')) { const t = box.firstElementChild; if (t) fitOne(box, t, floorOf(box)); }
+    else if (box.classList.contains('b-eq')) fitOne(box, box, floorOf(box));
+    else fitInline(box, floorOf(box));
   }
 }) : null;
 function watchFit(box, inner) {
@@ -119,9 +169,9 @@ function watchFit(box, inner) {
   if (m) for (const c of m.children) fitRO?.observe(c);
 }
 const refitAll = () => {
-  document.querySelectorAll('.b-tw').forEach((b) => { const t = b.firstElementChild; if (t) fitOne(b, t, 0.62); });
-  document.querySelectorAll('.b-eq').forEach((b) => fitOne(b, b, 0.62));
-  document.querySelectorAll('.b-p').forEach((b) => { if (b.querySelector('math')) fitInline(b, 0.62); });
+  document.querySelectorAll('.b-tw').forEach((b) => { const t = b.firstElementChild; if (t) fitOne(b, t, floorOf(b)); });
+  document.querySelectorAll('.b-eq').forEach((b) => fitOne(b, b, floorOf(b)));
+  document.querySelectorAll('.b-p').forEach((b) => { if (b.querySelector('math')) fitInline(b, floorOf(b)); });
 };
 document.fonts?.ready.then(refitAll);
 document.fonts?.addEventListener?.('loadingdone', () => setTimeout(refitAll, 50));

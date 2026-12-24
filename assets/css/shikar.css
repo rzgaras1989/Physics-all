@@ -76,3 +76,35 @@ body.sk-open{overflow:hidden}
   .sk-panel{width:340px;border-top:0;border-right:1px solid rgba(255,255,255,.08);justify-content:flex-end;padding:14px 14px calc(env(safe-area-inset-bottom) + 14px)}
   .sk-panel .row{flex-wrap:wrap}
 }
+
+/* ---- handwriting font choice (the chips show the real fonts) */
+@font-face{font-family:SKmirza;src:url(../fonts/board/mirza.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:SKruqaa;src:url(../fonts/board/ruqaa.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:SKmarhey;src:url(../fonts/board/marhey-ar.woff2) format("woff2");font-weight:100 900;font-display:swap}
+.fchip{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:0;height:46px;min-width:74px;padding:2px 10px;border-radius:12px;border:2px solid transparent;background:#2a3452;color:#fff;line-height:1.15}
+.fchip span{font-size:19px;font-weight:600}
+.fchip small{font-size:10.5px;opacity:.7;font-family:inherit}
+.fchip.on{border-color:#ffe27a;background:#35416a}
+.sk-panel .fchip{height:46px;padding:2px 10px}
+.sk-panel .fchip.on{background:#35416a;color:#fff}
+.sk-panel .fonts{flex-wrap:wrap}
+.sk-pickbar .spb-q{display:flex;gap:6px}
+.sk-pickbar .spb-q button{flex:1;height:34px;border-radius:9px;border:0;background:rgba(255,255,255,.12);color:#fff;font-weight:700;font-size:13px}
+.sk-pickbar .spb-f{display:flex;align-items:center;gap:6px}
+.sk-pickbar .spb-f>span{flex:0 0 auto;width:34px;font-weight:800;font-size:13px;opacity:.8}
+.sk-pickbar .fchip{flex:1;min-width:0;height:40px;padding:1px 6px;background:rgba(255,255,255,.1)}
+.sk-pickbar .fchip span{font-size:17px}
+.sk-pickbar .fchip small{display:none}
+.sk-pickbar .fchip.on{border-color:#ffe27a;background:rgba(255,226,122,.18)}
+
+/* ---- pages */
+.sk-pg{position:absolute;top:calc(env(safe-area-inset-top) + 12px);left:50%;transform:translateX(-50%);padding:3px 12px;border-radius:999px;background:rgba(16,22,40,.6);color:#fff;font-size:12.5px;font-weight:700;pointer-events:none}
+.sk-pg[hidden]{display:none}
+.sk-panel .tmr{display:flex;justify-content:space-between;direction:ltr;font:600 12px/1 system-ui,sans-serif;opacity:.75;margin-top:-4px}
+.sk-panel .pgn{min-width:56px;text-align:center;direction:ltr;font-size:14px}
+.sk-panel .pgp,.sk-panel .pgn2{font-size:22px;min-width:46px}
+
+/* picture button sits on the picture's corner */
+.paper>.b-img{position:relative}
+.sk-q.sk-i{position:absolute;top:6px;left:6px;float:none;margin:0;z-index:2}
+.sk-q.sk-h{margin:0 0 0 8px}
