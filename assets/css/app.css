@@ -670,3 +670,4 @@ body:has(.pb-pal:not([hidden])) .toast{opacity:0}
 @keyframes chevp{50%{transform:translateY(3px)}}
 @media (prefers-reduced-motion:reduce){.sol-in>.blk.rv-in{animation:none}}
 .mrun{unicode-bidi:isolate}
+.set-row.col .seg{flex:none}

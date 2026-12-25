@@ -31,7 +31,7 @@ export function authArgs() {
 }
 
 // ---------------------------------------------------------------- settings
-const DEF = { theme: 'light', fs: 14, font: 'vazir', ptrColor: '#e11d48', ptrSize: 'm', seenInstall: false };
+const DEF = { theme: 'light', fs: 14, font: 'vazir', ptrColor: '#e11d48', ptrSize: 'm', seenInstall: false, skPause: 'off' };
 export const settings = {
   all() { return { ...DEF, ...LS.get('pa.set', {}) }; },
   get(k) { return this.all()[k]; },

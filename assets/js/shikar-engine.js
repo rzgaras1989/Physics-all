@@ -394,7 +394,8 @@ function run(inp, progress = () => {}) {
   progress(0.9);
   const tl = [];
   let t = 0.5, prev = null, lastReal = -1;
-  const steps = new Set();
+  const steps = new Map();                      // pause point (seconds) -> level: 1 line, 2 block, 3 note
+  const addStep = (x, lv) => { const k = +x.toFixed(3); steps.set(k, Math.max(steps.get(k) || 0, lv === true ? 2 : lv || 0)); };
   const marks = [], penToks = [];
   const secs = (u) => u / RATE;
   const MAX_DRAW = 3;                           // a frame, table, figure or picture is never drawn for longer than 3 seconds
@@ -406,7 +407,7 @@ function run(inp, progress = () => {}) {
       t = e0; continue;
     }
     const d = done[li];
-    if (!d) { if (lf.step && lastReal >= 0) steps.add(+(tl[lastReal].e + 0.02).toFixed(3)); continue; }
+    if (!d) { if (lf.step && lastReal >= 0) addStep(tl[lastReal].e + 0.02, lf.step); continue; }
     const first = [d.path[0], d.path[1]];
     const gap = prev ? Math.min(90, Math.hypot(first[0] - prev[0], first[1] - prev[1]) * 0.12) : 0;
     t += secs(gap);
@@ -416,10 +417,10 @@ function run(inp, progress = () => {}) {
     d.s = s; d.e = t;
     prev = [d.path[d.path.length - 2], d.path[d.path.length - 1]];
     lastReal = tl.length - 1;
-    if (lf.step) steps.add(+(t + 0.02).toFixed(3));
+    if (lf.step) addStep(t + 0.02, lf.step);
   }
   const D = (tl.length ? tl[tl.length - 1].e : t) + 0.3;
-  steps.add(+D.toFixed(3));
+  addStep(D, 3);
   for (const o of tl) {
     const d = done[o.li];
     const n = Math.min(d.path.length / 2, Math.max(2, Math.floor((d.pic ? 1300 : d.len + 22) / 14)), 48);
@@ -443,7 +444,8 @@ function run(inp, progress = () => {}) {
   }
   progress(1);
   if (inp.debug) return { val, dbg: { nc, cx0, cy0, cx1, cy1, ccount, compLeaf: Array.from(compLeaf), leaves: all, s: Array.from(sOf), e: Array.from(eOf) }, toks: penToks, steps: [], marks, dur: +D.toFixed(3) };
-  return { val, toks: penToks, steps: [...steps].sort((a, b) => a - b), marks, dur: +D.toFixed(3) };
+  const stepT = [...steps.keys()].sort((a, b) => a - b);
+  return { val, toks: penToks, steps: stepT, stepLv: stepT.map((k) => steps.get(k)), marks, dur: +D.toFixed(3) };
 }
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { run };

@@ -639,6 +639,10 @@ function openSettings() {
       <div class="set-row col"><div class="lbl">قەبارەی نووسین <b class="fsl" dir="ltr">${s.fs}</b><small class="fs-sample">نموونە: هێز = بارستە × تاودان</small></div><input type="range" min="13" max="34" step="1" value="${s.fs}"></div>
       <div class="set-row"><div class="lbl">جۆری فۆنت</div>${seg('font', [['vazir', 'ڤەزیر'], ['naskh', '<span style="font-family:Naskh">نەسخ</span>'], ['kufi', '<span style="font-family:Kufi">کوفی</span>']])}</div>
     </div>
+    ${adm ? `<div class="set-grp">
+      <div class="sg-h">${icon('pen')} تەختەی شیکار</div>
+      <div class="set-row col"><div class="lbl">وەستانی خۆکار<small>نووسین خۆی دەوەستێت و بە پەنجەنان لەسەر تەختە بەردەوام دەبێت. لە کاتی تۆمارکردندا تۆمارەکە بەردەوام دەبێت و تەنها نووسین دەوەستێت، بۆ ئەوەی قسە بکەیت. لەناو تەختەکەش دوگمەی خێرای هەیە.</small></div>${seg('skPause', [['off', 'ناچالاک'], ['note', 'دوای تێبینی'], ['block', 'دوای هەنگاو'], ['line', 'دوای دێڕ']])}</div>
+    </div>` : ''}
     <div class="set-grp">
       <div class="sg-h">${icon('pointer')} ماوس</div>
       <div class="ptr-prev"><span class="pv w"></span><span class="pv b"></span></div>

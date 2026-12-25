@@ -339,12 +339,14 @@ async function pageOf(S, kids, [a, b], { first, last, want }) {
     for (const k of n.childNodes) walk(k);
     if (rules) putRules(false);
   };
-  for (const el of vis) { walk(el); blk++; }
+  const noteBlk = [];                                    // blocks that are a note («تێبینی/ ...»)
+  for (const el of vis) { noteBlk[blk] = /^[\s\u200c\u200f]*تێبینی/.test(el.textContent || ''); walk(el); blk++; }
   // pauses: at the end of every block and every line of text
   for (let i = 0; i < leaves.length; i++) {
     const p = leaves[i], q = leaves[i + 1];
-    if (!q || q.blk !== p.blk) p.step = true;
-    else if (p.text && q.text && q.r[1] - p.r[1] > 30) p.step = true;
+    if (!q || q.blk !== p.blk) p.step = noteBlk[p.blk] ? 3 : 2;           // pause points: 1 = line, 2 = block (a step), 3 = note
+    else if (p.text && q.text && q.r[1] - p.r[1] > 30) p.step = Math.max(p.step === true ? 2 : p.step || 0, 1);
+    else if (p.step === true) p.step = 2;
   }
 
   // ---- draw it
@@ -375,7 +377,7 @@ function compact(page, m) {
   const pos = start.slice();
   const order = new Uint32Array(n), col = new Uint32Array(n);
   for (let i = 0; i < N; i++) { const v = val[i]; if (v) { const k = pos[v]++; order[k] = i; col[k] = ink[i]; } }
-  return { w: page.W, h: page.H, phase: page.phase, dur: m.out.dur, steps: m.out.steps, marks: m.out.marks, toks: m.out.toks, start, order, col };
+  return { w: page.W, h: page.H, phase: page.phase, dur: m.out.dur, steps: m.out.steps, stepLv: m.out.stepLv, marks: m.out.marks, toks: m.out.toks, start, order, col };
 }
 
 export function runEngine(page, onProgress = () => {}) {

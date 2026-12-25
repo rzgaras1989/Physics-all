@@ -3,6 +3,7 @@
 import { icon } from './icons.js';
 import { $, $$, h, esc, toast, confirmBox } from './ui.js';
 import { generate, MAX_PAGES } from './shikar-gen.js';
+import { settings } from './store.js';
 import { getFont, setFont, fontChips, BOARD } from './shikar-fonts.js';
 
 const VW = 1080, VH = 1920;
@@ -15,6 +16,7 @@ const SVG = {
   trash: '<svg viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>',
   full: '<svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>',
   gauge: '<svg viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 2M9.5 2.5h5"/></svg>',
+  step: '<svg viewBox="0 0 24 24"><path d="M9 4v11M15 4v11"/><path d="M4 20h16"/></svg>',
   play: '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z" fill="currentColor" stroke="none"/></svg>',
   more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>',
 };
@@ -179,11 +181,30 @@ function mountPlayer(host, P, title, onClose, onFont) {
   const off = [], G = [];
   let D = 0, TOT = 0;
   pg.forEach((p, i) => { off.push(D); D += p.dur; G.push(TOT); TOT += p.h; });
-  const steps = [...new Set(pg.flatMap((p, i) => [...(i ? [off[i]] : []), ...p.steps.map((x) => +(off[i] + x).toFixed(3))]))].sort((x, y) => x - y);
+  // Pause points (optional auto-pause): the end of a text line (1), of a block = a step (2) and of a note (3).
+  // The writing stops there and goes on when I tap; during a recording the recording carries on, so I can talk.
+  const SP = [];
+  pg.forEach((p, i) => p.steps.forEach((x, k) => {
+    if (i === NP - 1 && x > p.dur - 0.5) return;                       // not at the very end
+    SP.push({ t: +(off[i] + Math.max(0, x - 0.02)).toFixed(3), lv: (p.stepLv && p.stepLv[k]) || 2 });
+  }));
+  SP.sort((a, b) => a.t - b.t);
+  const PLV = { off: 0, line: 1, block: 2, note: 3 };
+  const PNAME = { off: 'ناچالاک', note: 'دوای هەر تێبینی', block: 'دوای هەر هەنگاو', line: 'دوای هەر دێڕ' };
+  let pauseMode = PLV[settings.get('skPause')] != null ? settings.get('skPause') : 'off';
+  function pausePoint(t0, t1) {
+    const lv = PLV[pauseMode];
+    if (!lv) return null;
+    let a = 0, b = SP.length;
+    while (a < b) { const m = (a + b) >> 1; if (SP[m].t <= t0 + 1e-4) a = m + 1; else b = m; }
+    for (let k = a; k < SP.length && SP[k].t <= t1; k++) if (SP[k].lv >= lv) return SP[k].t;
+    return null;
+  }
   const wrap = h(`<div class="sk-app">
     <div class="sk-stage"><canvas class="sk-cv" width="${VW}" height="${VH}"></canvas>
       <div class="sk-toast"></div>
       <div class="sk-pg" hidden></div>
+      <div class="sk-hold">${SVG.step}<span>وەستا · پەنجە لەسەر تەختە بنێ بۆ بەردەوامبوون</span></div>
       <button class="sk-start">${SVG.play}<span>دەستپێکردن</span></button>
       <div class="sk-ready"><span>ڤیدیۆکە ئامادەیە</span><button class="go" data-a="save">پاشەکەوت</button><button class="go2" data-a="share">${icon('share')} ناردن</button></div>
       <button class="sk-close" aria-label="داخستن">${icon('close')}</button>
@@ -194,6 +215,7 @@ function mountPlayer(host, P, title, onClose, onFont) {
     <div class="sk-tb">
       <div class="r1">
         <label class="spw" title="خێرایی (لای چەپ = وەستان)"><i class="ico">${SVG.gauge}</i><input type="range" class="speed" min="0" max="100" step="1" value="50" aria-label="خێرایی (لای چەپ = وەستان)"></label>
+        <button class="pz" aria-label="وەستانی خۆکار">${SVG.step}</button>
         <label class="skw"><span class="tm tm-a">00:00</span><input type="range" class="seek" min="0" max="1000" step="1" value="0" aria-label="شوێنی ڤیدیۆ"><span class="tm tm-b">00:00</span></label>
       </div>
       <div class="r2">
@@ -440,7 +462,7 @@ function mountPlayer(host, P, title, onClose, onFont) {
   // ---------- main loop
   let last = performance.now(), sbTimer = 0;
   const mmss = (x) => { const s = Math.max(0, Math.round(x)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
-  wrap._sk = { off, D, TURN, G, TOT, zoom: (z) => { view.z = clamp(z, minZ(), 4); follow = false; cam = null; clampView(); dirty = true; return view.z; }, look: (y) => { follow = false; cam = null; view.y = y; clampView(); dirty = true; return view.y; }, pageH: () => pg.map((p) => p.h), phases: () => pg.map((p) => p.phase), pages: NP, view: () => ({ ...view }), speed: (v) => setSpeed(v), time: () => t, playing: () => playing, tap: () => tapToggle(), seek: (x) => jump(x), pen: () => penPos(), strokes: () => SB.map((a) => a.map((k) => k.pts.map((p) => ({ x: p.x, y: p.y })))), tool: () => tool, setTool: (k) => setTool(k) };   // for tests
+  wrap._sk = { off, D, TURN, G, TOT, SP, pauseMode: () => pauseMode, setPause: (m) => { pauseMode = m; paintPz(); }, holding: () => holding, zoom: (z) => { view.z = clamp(z, minZ(), 4); follow = false; cam = null; clampView(); dirty = true; return view.z; }, look: (y) => { follow = false; cam = null; view.y = y; clampView(); dirty = true; return view.y; }, pageH: () => pg.map((p) => p.h), phases: () => pg.map((p) => p.phase), pages: NP, view: () => ({ ...view }), speed: (v) => setSpeed(v), time: () => t, playing: () => playing, tap: () => tapToggle(), seek: (x) => jump(x), pen: () => penPos(), strokes: () => SB.map((a) => a.map((k) => k.pts.map((p) => ({ x: p.x, y: p.y })))), tool: () => tool, setTool: (k) => setTool(k) };   // for tests
   const seekEl = q('.seek'), tmA = q('.tm-a');
   let seeking = false;
   q('.tm-b').textContent = mmss(D);
@@ -449,16 +471,22 @@ function mountPlayer(host, P, title, onClose, onFont) {
     const x = mmss(t);
     if (tmA.textContent !== x) tmA.textContent = x;
   }
+  let holding = false;
+  function hold(on) { if (holding === on) return; holding = on; wrap.classList.toggle('holding', on); }
   function loop(now) {
     if (dead) return;
     const dt = Math.min(.1, Math.max(0, (now - last) / 1000));
     last = now;
     const run = playing && speed > 0 && tool !== 'pen';          // while my own pen is in use the writing waits
     if (run) {
-      let nt = t + dt * speed;
+      let nt = t + dt * speed, hit = false;
+      if (holding) hold(false);
+      const sp = pausePoint(t, nt);
+      if (sp != null) { nt = sp; hit = true; }
       if (nt >= D) { nt = D; playing = false; dirty = true; }
       t = nt;
       syncTime();
+      if (hit) { playing = false; dirty = true; hold(true); }
     }
     cur = loc(t).i;
     const moved = moveCamera(dt);
@@ -469,7 +497,7 @@ function mountPlayer(host, P, title, onClose, onFont) {
 
   // ---------- controls
   function jump(v) {
-    t = clamp(v, 0, D); follow = true; dirty = true; cam = null; snapCam = true;
+    t = clamp(v, 0, D); follow = true; dirty = true; cam = null; snapCam = true; hold(false);
     view.z = clamp(view.z, minZ(), 4);
     syncTime();
   }
@@ -495,9 +523,21 @@ function mountPlayer(host, P, title, onClose, onFont) {
     dirty = true;
   }
   q('.speed').oninput = (e) => setSpeed(v2s(Number(e.target.value)));
+  // auto-pause: off -> after every step -> after every note -> after every line -> off  (the same choice as in the settings)
+  const pz = q('.pz');
+  const paintPz = () => { pz.classList.toggle('on', pauseMode !== 'off'); pz.title = 'وەستانی خۆکار: ' + PNAME[pauseMode]; };
+  paintPz();
+  pz.onclick = () => {
+    const order = ['off', 'block', 'note', 'line'];
+    pauseMode = order[(order.indexOf(pauseMode) + 1) % order.length];
+    settings.set('skPause', pauseMode);
+    if (pauseMode === 'off') hold(false);
+    paintPz();
+    say('وەستانی خۆکار: ' + PNAME[pauseMode], 2500);
+  };
   // the first start comes from the «دەستپێکردن» button (or ● / a tap): the board never starts by itself
   function begin() {
-    started = true; q('.sk-start').hidden = true;
+    started = true; q('.sk-start').hidden = true; hold(false);
     if (speed === 0) setSpeed(prevSpeed || 1, true);
     if (t >= D - 1e-3) jump(0);
     if (tool === 'pen') setTool('hand');
@@ -682,6 +722,8 @@ function mountPlayer(host, P, title, onClose, onFont) {
         blob = new Blob(chunks, { type: 'video/' + ext });
         saved = false; rec = null; playing = false; rpaused = false; dirty = true;
         recUI(false);
+        hold(false);
+        q('.sk-ready span').textContent = 'ڤیدیۆکە ئامادەیە';
         q('.sk-ready').style.display = 'flex';
       };
       // from the beginning: the board starts again, with the same pen strokes cleared
@@ -728,13 +770,13 @@ function mountPlayer(host, P, title, onClose, onFont) {
     a.download = fname() + '.' + ext;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-    saved = true; q('.sk-ready').style.display = 'none';
+    saved = true; q('.sk-ready span').textContent = 'پاشەکەوت کرا ✓';
     say('پاشەکەوت کرا: ' + a.download);
   };
   $('[data-a=share]', wrap).onclick = async () => {
     const f = asFile();
     try {
-      if (navigator.canShare?.({ files: [f] })) { await navigator.share({ files: [f], title: title }); saved = true; q('.sk-ready').style.display = 'none'; return; }
+      if (navigator.canShare?.({ files: [f] })) { await navigator.share({ files: [f], title: title }); saved = true; q('.sk-ready span').textContent = 'ناردرا ✓'; return; }
     } catch (e) { if (e.name === 'AbortError') return; }
     say('ناردن لێرە ناکرێت. «پاشەکەوت» بکە و لە گەلەری بینێرە.');
   };

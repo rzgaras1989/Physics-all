@@ -61,11 +61,12 @@ html:has(body.sk-open){overflow:hidden}
 .sk-tb button.on{background:#ffe27a;color:#1a1a1a}
 .sk-tb svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block}
 .sk-tb .fontb b{font:800 16px/1 system-ui,sans-serif}
+.sk-tb .pz svg{width:20px;height:20px}
 .sk-tb .tool .t-pen{display:none}
 .sk-tb .tool.on .t-pen{display:block}
 .sk-tb .tool.on .t-hand{display:none}
 /* row 1: speed (left) and position (not edge to edge) */
-.sk-tb .spw{display:flex;align-items:center;gap:6px;flex:0 0 38%;min-width:0;color:#cfd8ff}
+.sk-tb .spw{display:flex;align-items:center;gap:6px;flex:0 0 31%;min-width:0;color:#cfd8ff}
 .sk-tb .skw{display:flex;align-items:center;gap:6px;flex:1;min-width:0;color:#cfd8ff}
 .sk-tb .ico{flex:0 0 auto;display:inline-flex}
 .sk-tb .tm{flex:0 0 auto;font:700 11px/1 system-ui,sans-serif;direction:ltr;opacity:.85;min-width:30px;text-align:center}
@@ -149,3 +150,9 @@ html:has(body.sk-open){overflow:hidden}
   .sk-tb .clrs{gap:4px}
   .sk-tb .rec{width:44px;height:44px;min-width:44px}
 }
+
+/* the writing waits (auto-pause): a hint on the screen only - never part of the recording (the recording is the canvas) */
+.sk-hold{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:none;align-items:center;gap:8px;padding:9px 16px;border-radius:999px;background:rgba(16,22,40,.92);color:#ffe27a;font-weight:800;font-size:13.5px;box-shadow:0 6px 20px rgba(0,0,0,.45);pointer-events:none;white-space:nowrap;max-width:94%}
+.sk-hold svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;flex:0 0 auto}
+.sk-app.holding .sk-hold{display:inline-flex}
+.sk-app.holding.rpaused .sk-hold{display:none}
