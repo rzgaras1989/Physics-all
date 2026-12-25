@@ -73,6 +73,9 @@ html,body{margin:0;background:transparent}
 .bp .b-tbl{border-collapse:collapse;width:100%;font-size:28px;line-height:42px;table-layout:auto}
 .bp .b-tbl td{border:3px solid #4b5563;padding:6px 10px;vertical-align:middle;overflow-wrap:anywhere}
 .bp .b-tbl td .b-p{line-height:42px}
+.bp .b-tbl td.tc{text-align:center}
+.bp .b-tbl tr.t-title td,.bp .b-tbl tr.t-head td,.bp .b-tbl tr.t-sub td,.bp .b-tbl td.fc{font-weight:800}
+.bp .b-tbl tr.t-title td{border-bottom-width:6px}
 .bp .b-hr{border:0;border-top:4px solid #9aa3b2;margin:${LINE / 2 - 2}px 0}
 .bp .sol-btn,.bp button{display:none}
 .bp .dg{font-family:AR,LAT,PPG,PPM,sans-serif;font-weight:600}

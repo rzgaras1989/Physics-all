@@ -443,24 +443,21 @@ def apply(blocks):
                 r = BY_ID[b['id']](IdGen(b['id']))[0]; r['id'] = b['id']
                 done.append(b['id']); out.append(r); continue
             if b.get('t') == 'img' and (b['m'] in PHOTOS or b['m'] in ANIM_TWINS):
-                old = dict(b); old['ver'] = 'old'
-                out.append(old)
                 if b['m'] in PHOTOS:                              # a photo: only the quality is raised (3x Lanczos, light denoise, sharpening)
-                    new = dict(b); new.update({'id': b['id'] + 'n', 'm': PHOTOS[b['m']], 'ver': 'new'})
+                    new = dict(b); new.update({'id': b['id'] + 'n', 'm': PHOTOS[b['m']]})
                     done.append(b['m'] + '+hq'); out.append(new)
                 if b['m'] in ANIM_TWINS:                          # a figure that moves when it is touched (drawn live, see assets/js/anim.js)
                     kind, aw = ANIM_TWINS[b['m']]
                     nid = b['id'] + ('a' if b['m'] in PHOTOS else 'n')
-                    out.append({'id': nid, 't': 'anim', 'k': kind, 'w': max(b.get('w') or 0, aw), 'ver': 'new'})
+                    out.append({'id': nid, 't': 'anim', 'k': kind, 'w': max(b.get('w') or 0, aw)})
                     done.append(b['m'] + '+anim')
                 continue
             if b.get('t') == 'img' and b['m'] in _twins():
                 fn = _twins()[b['m']]
                 svg_s, fw = fn()
-                old = dict(b); old['ver'] = 'old'
-                new = {'id': b['id'] + 'n', 't': 'svg', 'h': svg_s, 'w': max(b.get('w') or 0, fw), 'ver': 'new'}
+                new = {'id': b['id'] + 'n', 't': 'svg', 'h': svg_s, 'w': max(b.get('w') or 0, fw)}
                 done.append(b['m'] + '+svg')
-                out.extend([old, new]); continue
+                out.append(new); continue
             if b.get('t') == 'img':
                 rep = build(b['m'], b)
                 if rep is not None:

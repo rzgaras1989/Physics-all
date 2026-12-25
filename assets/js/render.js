@@ -242,6 +242,7 @@ function verChip(el, ver, live, photo) {
   el.appendChild(c);
 }
 
+const HEAD_ROW = { 's2-0198': 0 };      // tables whose first row is a header although the old table had no colours
 export function renderBlock(b, ctx) {
   let el;
   switch (b.t) {
@@ -330,18 +331,31 @@ export function renderBlock(b, ctx) {
       const t = document.createElement('table');
       t.className = 'b-tbl';
       const tb = document.createElement('tbody');
-      for (const r of b.rows) {
+      // the table is rebuilt in one design: a title bar, a header row, a first column of labels and quiet stripes; the colours
+      // of the old Word tables (every cell in another colour) are not used
+      const ncol = Math.max(1, ...b.rows.map((r) => r.reduce((a, c) => a + (c.cs || 1), 0)));
+      const colored = (r) => r.filter((c) => c.bg).length * 2 >= r.length;
+      const bar = (r) => r.length === 1 && (r[0].cs || 1) >= Math.max(2, ncol);
+      let head = -1, zi = 0;
+      b.rows.forEach((r, i) => {
+        if (head < 0 && i <= 1 && !bar(r) && (colored(r) || HEAD_ROW[b.id] === i) && b.rows.length > 1) head = i;
+      });
+      b.rows.forEach((r, i) => {
         const tr = document.createElement('tr');
-        for (const c of r) {
+        const kind = i === 0 && bar(r) ? 't-title' : bar(r) ? 't-sub' : i === head ? 't-head' : '';
+        if (kind) tr.className = kind; else if (zi++ % 2) tr.className = 'z';
+        r.forEach((c, j) => {
           const td = document.createElement('td');
           if (c.cs) td.colSpan = c.cs;
           if (c.rs) td.rowSpan = c.rs;
-          if (c.bg) { td.classList.add('has-bg'); td.style.cssText = pair(c.bg, '--bgl', '--bgd'); }
           kidsInto(td, c.kids, ctx);
+          const txt = td.textContent.trim();
+          if (kind || (txt.length <= 30 && !td.querySelector('.b-sol,.b-box,figure,ul,ol'))) td.classList.add('tc');
+          if (!kind && j === 0 && c.bg && r.length > 1) td.classList.add('fc');
           tr.appendChild(td);
-        }
+        });
         tb.appendChild(tr);
-      }
+      });
       t.appendChild(tb);
       el.appendChild(t);
       watchFit(el, t);

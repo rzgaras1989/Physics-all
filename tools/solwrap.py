@@ -38,9 +38,10 @@ def split_html(h, idx):
     return first, second
 
 def find(blocks, bid):
-    for i, b in enumerate(blocks):
-        if b.get('id') == bid:
-            return i
+    for suffix in ('', 'n', 'a'):                # a redrawn picture keeps the id of the old one plus n (or a)
+        for i, b in enumerate(blocks):
+            if b.get('id') == bid + suffix:
+                return i
     raise KeyError(bid)
 
 def mk_sol(first_id, kids, kind, label):

@@ -39,9 +39,9 @@ def leader(x1, y1, x2, y2):
     return ln(x1, y1, x2, y2, 1.6)
 
 
-def cap(cx, y, no, txt_lines, size=19, lh=27):
-    b = T(cx, y, f'وێنەی {num(no)}', 23, 'middle', True)
-    b += lines(cx, y + 34 + (len(txt_lines) - 1) * lh / 2, txt_lines, size, lh)
+def cap(cx, y, no, txt_lines, size=22, lh=31):
+    b = T(cx, y, f'وێنەی {num(no)}', 27, 'middle', True)
+    b += lines(cx, y + 38 + (len(txt_lines) - 1) * lh / 2, txt_lines, size, lh)
     return b
 
 
@@ -99,7 +99,7 @@ def fig_overflow():
              ('ب', 'بەردەکە جێگەی ئاوی لادراو دەگرێتەوە کە دەرژێتە دەفرە بچووکەکەوە.'),
              ('ج', 'بەردەکە بە تەواوەتی نقوم دەبێت.'),
              ('د', 'قەبارەی ئاوی لادراو یەکسانە بە قەبارەی بەردەکە.')]
-    b.append(T(350, 306, f'وێنەی {num("2-3")}', 23, 'middle', True))
+    b.append(T(350, 306, f'وێنەی {num("2-3")}', 27, 'middle', True))
     for i, (l, t) in enumerate(items):
         y = 346 + i * 36
         b.append(T(650, y, f'({l}) {t}', 19, 'start', True))

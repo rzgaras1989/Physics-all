@@ -151,7 +151,7 @@ def fig_force_curve():
     b.append(ln(418, 420, 372, 376, 1.8))
     b.append(ln(236, oy + 8, 268, 478, 1.8))
     b.append(f'<text class="tx kt" x="380" y="500" font-size="21" text-anchor="middle" direction="rtl">دووری هاوسەنگی <tspan class="mt" font-style="italic" font-size="25">r</tspan><tspan class="mt" font-size="16" dy="5">0</tspan></text>')
-    b.append(f'<text class="tx kt" x="560" y="560" font-size="26" font-weight="700" text-anchor="middle" direction="rtl">وێنەی {num("3-2")}</text>')
+    b.append(f'<text class="tx kt" x="560" y="560" font-size="30" font-weight="700" text-anchor="middle" direction="rtl">وێنەی {num("3-2")}</text>')
     return svg(W, H, ''.join(b), 'هێزی نێوان دوو گەردیلە بەپێی دووری نێوانیان'), 560
 
 
@@ -264,8 +264,8 @@ def fig_metallic():
     b.append(ln(474, 140, 383, 150, 1.8))
     b.append(lines(300, 524, ['ئەلیکترۆنی نیگەتیڤی', 'سەربەست کە لەنێوان', 'گەردیلەکاندا دەجووڵێ'], 21, 30))
     b.append(arrow(292, 472, 290, 364, 2, 10))
-    b.append(T(530, 520, f'وێنەی {num("6-2")}', 26, 'middle', True))
-    b.append(T(530, 556, 'بۆندی کانزایی', 22))
+    b.append(T(530, 520, f'وێنەی {num("6-2")}', 30, 'middle', True))
+    b.append(T(530, 558, 'بۆندی کانزایی', 25))
     return svg(W, H, ''.join(b), 'بۆندی کانزایی', defs), 500
 
 
@@ -295,8 +295,8 @@ def fig_cube():
     W = 600
     dx, dy = (W - (maxx - minx)) / 2 - minx, 16 - miny
     b = [sphere(x + dx, y + dy, rr, 'k5' + fc, '#42307f', 0.9) for _, x, y, fc in items]
-    H = int(maxy - miny + 16 + 96)
-    body = ''.join(b) + T(W / 2, H - 62, f'وێنەی {num("7-2")}', 25, 'middle', True) + T(W / 2, H - 22, 'گەرد یان گەردیلەکان وەك چەند گۆیەك لە شێوەیەکی شەش پاڵودا ڕێکخراون.', 19)
+    H = int(maxy - miny + 16 + 132)
+    body = ''.join(b) + T(W / 2, H - 100, f'وێنەی {num("7-2")}', 29, 'middle', True) + lines(W / 2, H - 42, ['گەرد یان گەردیلەکان وەك چەند گۆیەك', 'لە شێوەیەکی شەش پاڵودا ڕێکخراون.'], 22, 32)
     return svg(W, H, body, 'گەردیلەکان وەک گۆی لە شێوەیەکی شەش پاڵودا', defs), 480
 
 
@@ -359,8 +359,8 @@ def fig_rod(caption=True):
     b.append(arrow(271, 392, 271, 462, 3, 14, TEAL))
     b.append(f'<text class="tx mt" x="228" y="452" font-size="30" direction="ltr">{it("T")}</text>')
     if caption:
-        b.append(T(260, 510, f'وێنەی {num("12-2")}', 24, 'middle', True))
-        b.append(lines(260, 556, ['فشاری ستوونی سەرتەلێکە کە ڕووبەری برگەکەی A بێت', 'کە هێزێکی ڕاکێشانی ستوونی لەسەر ڕووبەری', 'برگەکەی کار دەکات.'], 18, 25))
+        b.append(T(260, 510, f'وێنەی {num("12-2")}', 28, 'middle', True))
+        b.append(lines(260, 556, ['فشاری ستوونی سەرتەلێکە کە ڕووبەری برگەکەی A بێت', 'کە هێزێکی ڕاکێشانی ستوونی لەسەر ڕووبەری', 'برگەکەی کار دەکات.'], 21, 29))
         H = 610
     return svg(W, H, ''.join(b), 'درێژبوونی میلێک بە هێزی T', defs), 420
 
@@ -374,13 +374,26 @@ def fig_shear(caption=True):
     b.append(f'<text class="tx mt" x="564" y="40" font-size="30" direction="ltr">{it("T")}</text>')
     b.append(f'<text class="tx mt" x="318" y="186" font-size="30" direction="ltr">{it("T")}</text>')
     if caption:
-        b.append(T(160, 40, f'وێنەی {num("13-2")}', 26, 'middle', True))
-        b.append(lines(160, 118, ['فشاری بڕین لەسەر تەنێك', 'کاتێك هێزێکی <tspan class="mt" font-style="italic" direction="ltr">T</tspan>', 'بە شێوەی لێکەوت کار', 'لە برگەکەی دەکات.'], 19, 29))
+        b.append(T(160, 40, f'وێنەی {num("13-2")}', 30, 'middle', True))
+        b.append(lines(160, 118, ['فشاری بڕین لەسەر تەنێك', 'کاتێك هێزێکی <tspan class="mt" font-style="italic" direction="ltr">T</tspan>', 'بە شێوەی لێکەوت کار', 'لە برگەکەی دەکات.'], 21, 31))
     return svg(W, H, ''.join(b), 'فشاری بڕین'), 520
 
 
 def fig_shear_nocap():
     return fig_shear(False)[0], 380
+
+
+def fig_shear_cell():
+    """the shear picture for the narrow table cell: the picture on top, its caption (larger lettering) under it"""
+    W, H = 320, 372
+    b = ['<rect x="104" y="64" width="112" height="78" fill="#97b5a3" stroke="#111" stroke-width="2.4"/>']
+    b.append(arrow(216, 64, 292, 64, 3, 14))
+    b.append(arrow(104, 142, 28, 142, 3, 14))
+    b.append(f'<text class="tx mt" x="268" y="40" font-size="30" direction="ltr">{it("T")}</text>')
+    b.append(f'<text class="tx mt" x="50" y="180" font-size="30" direction="ltr">{it("T")}</text>')
+    b.append(T(160, 224, f'وێنەی {num("13-2")}', 29, 'middle', True))
+    b.append(lines(160, 300, ['فشاری بڕین لەسەر تەنێك', 'کاتێك هێزێکی <tspan class="mt" font-style="italic" direction="ltr">T</tspan>', 'بە شێوەی لێکەوت کار', 'لە برگەکەی دەکات.'], 22, 34))
+    return svg(W, H, ''.join(b), 'فشاری بڕین'), 320
 
 
 def fig_rod_nocap():
@@ -411,8 +424,8 @@ def fig_two_wires():
         b.append(ln(x, 44, x, yb, 2.2, '#d9674a'))
         h, wy = hook(x, yb)
         b.append(h + weight(x, wy))
-    b.append(T(404, 80, f'وێنەی {num("15-2")}', 24, 'middle', True))
-    b.append(lines(404, 148, ['دووتەل لەژێر', 'کاریگەری هەمان کێش.'], 19, 28))
+    b.append(T(404, 80, f'وێنەی {num("15-2")}', 28, 'middle', True))
+    b.append(lines(404, 148, ['دووتەل لەژێر', 'کاریگەری هەمان کێش.'], 22, 32))
     b.append(T(404, 238, 'دووتەل', 21))
     b.append(ln(366, 232, 236, 232, 1.5, '#888'))
     b.append(ln(366, 232, 160, 232, 1.5, '#888'))
@@ -443,8 +456,8 @@ def fig_series():
     b.append(s2)
     h, wy = hook(340, e2)
     b.append(h + weight(340, wy))
-    b.append(T(100, 40, f'وێنەی {num("16-2")}', 24, 'middle', True))
-    b.append(lines(104, 116, ['سپرینگە دوایەك', 'بەستراوەکان لەژێر', 'هەمان کاریگەری', 'کێشدا.'], 19, 28))
+    b.append(T(100, 40, f'وێنەی {num("16-2")}', 28, 'middle', True))
+    b.append(lines(104, 116, ['سپرینگە دوایەك', 'بەستراوەکان لەژێر', 'هەمان کاریگەری', 'کێشدا.'], 22, 32))
     b.append(T(486, 196, 'دوو', 20)); b.append(T(486, 224, 'سپرینگ', 20))
     b.append(ln(446, 160, 346, 126, 1.5, '#888')); b.append(ln(446, 160, 346, 224, 1.5, '#888'))
     return svg(W, H, ''.join(b), 'سپرینگە دوایەک بەستراوەکان', defs), 420
@@ -462,8 +475,8 @@ def fig_parallel():
         cx = (x1 + x2) / 2
         h, wy = hook(cx, 199)
         b.append(h + weight(cx, wy))
-    b.append(T(280, 316, f'وێنەی {num("18-2")}', 24, 'middle', True))
-    b.append(lines(280, 358, ['سپرینگی هاوڕێك بەستراو لەژێر', 'کاریگەری هەمان کێشدا.'], 19, 28))
+    b.append(T(280, 316, f'وێنەی {num("18-2")}', 28, 'middle', True))
+    b.append(lines(280, 358, ['سپرینگی هاوڕێك بەستراو لەژێر', 'کاریگەری هەمان کێشدا.'], 22, 32))
     return svg(W, H, ''.join(b), 'سپرینگی هاوڕێک بەستراو', defs), 400
 
 
@@ -481,8 +494,8 @@ def fig_thick_thin():
     b.append(ln(104, 224, 184, 224, 1.5, '#888'))
     b.append(lines(372, 200, ['تەلێکی', 'باریک'], 19, 26))
     b.append(ln(340, 224, 304, 224, 1.5, '#888'))
-    b.append(T(530, 60, f'وێنەی {num("17-2")}', 27, 'middle', True))
-    b.append(lines(530, 196, ['گۆڕان لە درێژی', 'تەلێك بەندە لەسەر', 'ڕووبەری پانە', 'برگەکەی.'], 22, 34))
+    b.append(T(530, 60, f'وێنەی {num("17-2")}', 31, 'middle', True))
+    b.append(lines(530, 196, ['گۆڕان لە درێژی', 'تەلێك بەندە لەسەر', 'ڕووبەری پانە', 'برگەکەی.'], 25, 38))
     return svg(W, H, ''.join(b), 'تەلی ئەستوور و باریک', defs), 440
 
 
@@ -565,7 +578,7 @@ def fig_two_systems():
 FIGS = {
     's2-01': fig_force_curve, 's2-15': fig_force_curve,
     's2-02': fig_ionic, 's2-04': fig_metallic, 's2-05': fig_cube,
-    's2-07': fig_rod, 's2-08': fig_rod_nocap, 's2-09': fig_shear_nocap, 's2-17': fig_shear,
+    's2-07': fig_rod, 's2-08': fig_rod_nocap, 's2-09': lambda: fig_shear_cell(), 's2-17': fig_shear,
     's2-10': fig_hooke_graph, 's2-11': fig_two_wires, 
     's2-14': fig_thick_thin, 's2-16': fig_block_a, 's2-18': fig_pack_sq, 's2-19': fig_pack_hex, 
 }
