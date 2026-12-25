@@ -191,7 +191,7 @@ function mountPlayer(host, P, title, onClose, onFont) {
   SP.sort((a, b) => a.t - b.t);
   const PLV = { off: 0, line: 1, block: 2, note: 3 };
   const PNAME = { off: 'ناچالاک', note: 'دوای هەر تێبینی', block: 'دوای هەر هەنگاو', line: 'دوای هەر دێڕ' };
-  let pauseMode = PLV[settings.get('skPause')] != null ? settings.get('skPause') : 'off';
+  let pauseMode = 'off';                                   // auto-pause is not offered any more (only the engine support stays)
   function pausePoint(t0, t1) {
     const lv = PLV[pauseMode];
     if (!lv) return null;
@@ -210,12 +210,10 @@ function mountPlayer(host, P, title, onClose, onFont) {
       <button class="sk-close" aria-label="داخستن">${icon('close')}</button>
     </div>
     <div class="sk-fonts" hidden>${fontChips(P.font)}</div>
-    <div class="sk-sb" hidden></div>
     <div class="sk-rp"><b class="sk-badge">● 00:00</b><button class="rpause" aria-label="وەستاندنی تۆمار"></button><button class="rstop" aria-label="کۆتایی تۆمار"></button><button class="rtb" aria-label="ئامرازەکان">${SVG.more}</button></div>
     <div class="sk-tb">
       <div class="r1">
-        <label class="spw" title="خێرایی (لای چەپ = وەستان)"><i class="ico">${SVG.gauge}</i><input type="range" class="speed" min="0" max="100" step="1" value="50" aria-label="خێرایی (لای چەپ = وەستان)"></label>
-        <button class="pz" aria-label="وەستانی خۆکار">${SVG.step}</button>
+        <div class="spd" title="خێرایی (٠ = وەستان)"><button class="spm" aria-label="خاوتر">−</button><b class="spv">1×</b><button class="spp" aria-label="خێراتر">+</button></div>
         <label class="skw"><span class="tm tm-a">00:00</span><input type="range" class="seek" min="0" max="1000" step="1" value="0" aria-label="شوێنی ڤیدیۆ"><span class="tm tm-b">00:00</span></label>
       </div>
       <div class="r2">
@@ -355,7 +353,7 @@ function mountPlayer(host, P, title, onClose, onFont) {
   }
   // The camera keeps still while the pen writes. Only when the pen gets near the bottom edge (or the side edge
   // when zoomed in) the view moves by half a screen — smoothly, once — and stays still again.
-  let cam = null, snapCam = true;
+  let cam = null, snapCam = true, outFor = 0;
   function wantCamera(pen) {
     const P = pg[0], z = view.z, vw = VW / z, vh = VH / z;
     const my = vh * .1, mx = vw * .06, stepY = vh / 2, stepX = vw / 2, top = TOP;
@@ -397,7 +395,17 @@ function mountPlayer(host, P, title, onClose, onFont) {
       if (u >= 1) cam = null;
       return true;
     }
-    if (!follow) return false;
+    if (!follow) {
+      // I moved or zoomed the page myself: it stays where I put it. But as soon as the pen has been out of sight for a moment
+      // while it writes, the page comes along again.
+      const pn = playing && speed > 0 && tool !== 'pen' && !gesture ? penPos() : null;
+      const vw = VW / view.z, vh = VH / view.z;
+      const out = pn && (pn.y > view.y + vh - vh * .06 || pn.y < view.y || pn.x < view.x || pn.x > view.x + vw);
+      if (!out) { outFor = 0; return false; }
+      outFor += dt;
+      if (outFor < .6) return false;
+      follow = true; outFor = 0;
+    }
     const pen = penPos() || endPos();
     if (!pen) return false;
     const g = wantCamera(pen);
@@ -462,7 +470,7 @@ function mountPlayer(host, P, title, onClose, onFont) {
   // ---------- main loop
   let last = performance.now(), sbTimer = 0;
   const mmss = (x) => { const s = Math.max(0, Math.round(x)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
-  wrap._sk = { off, D, TURN, G, TOT, SP, pauseMode: () => pauseMode, setPause: (m) => { pauseMode = m; paintPz(); }, holding: () => holding, zoom: (z) => { view.z = clamp(z, minZ(), 4); follow = false; cam = null; clampView(); dirty = true; return view.z; }, look: (y) => { follow = false; cam = null; view.y = y; clampView(); dirty = true; return view.y; }, pageH: () => pg.map((p) => p.h), phases: () => pg.map((p) => p.phase), pages: NP, view: () => ({ ...view }), speed: (v) => setSpeed(v), time: () => t, playing: () => playing, tap: () => tapToggle(), seek: (x) => jump(x), pen: () => penPos(), strokes: () => SB.map((a) => a.map((k) => k.pts.map((p) => ({ x: p.x, y: p.y })))), tool: () => tool, setTool: (k) => setTool(k) };   // for tests
+  wrap._sk = { off, D, TURN, G, TOT, SP, pauseMode: () => pauseMode, setPause: (m) => { pauseMode = m; }, holding: () => holding, zoom: (z) => { view.z = clamp(z, minZ(), 4); follow = false; cam = null; clampView(); dirty = true; return view.z; }, look: (y) => { follow = false; cam = null; view.y = y; clampView(); dirty = true; return view.y; }, pageH: () => pg.map((p) => p.h), phases: () => pg.map((p) => p.phase), pages: NP, view: () => ({ ...view }), speed: (v) => setSpeed(v), speedLabel: () => q('.spv').textContent, time: () => t, playing: () => playing, tap: () => tapToggle(), seek: (x) => jump(x), pen: () => penPos(), strokes: () => SB.map((a) => a.map((k) => k.pts.map((p) => ({ x: p.x, y: p.y })))), tool: () => tool, setTool: (k) => setTool(k) };   // for tests
   const seekEl = q('.seek'), tmA = q('.tm-a');
   let seeking = false;
   q('.tm-b').textContent = mmss(D);
@@ -501,40 +509,29 @@ function mountPlayer(host, P, title, onClose, onFont) {
     view.z = clamp(view.z, minZ(), 4);
     syncTime();
   }
-  // speed slider: left end = 0 (the writing stops), middle = 1×, right end = 8× (to run to the end quickly)
-  const v2s = (v) => (v <= 50 ? (Math.abs(v - 50) <= 2 ? 1 : v / 50) : 1 + (v - 50) / 50 * 7);
-  const s2v = (x) => (x <= 1 ? Math.round(x * 50) : Math.round(50 + (x - 1) / 7 * 50));
-  const spLabel = (x) => (x <= 0 ? 'وەستاو' : +x.toFixed(x < 2 ? 2 : 1) + '×');
-  function setSpeed(x, quiet) {
+  // speed: [−] value [+] steps through the ladder; 0 = the writing stops (the recording, if any, goes on)
+  const LADDER = [0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8];
+  const spLabel = (x) => (x <= 0 ? 'وەستاو' : +x.toFixed(2) + '×');
+  function setSpeed(x) {
     const was = speed;
     speed = Math.max(0, x);
     if (speed > 0) prevSpeed = speed;
-    const sl = q('.speed');
-    sl.value = s2v(speed);
-    sl.classList.toggle('z', speed === 0);
-    if (!quiet) {
-      const bub = q('.sk-sb'), r = sl.getBoundingClientRect(), hr = host.getBoundingClientRect();
-      bub.textContent = spLabel(speed); bub.hidden = false;
-      bub.style.left = Math.round(r.left - hr.left + r.width * (sl.value / 100)) + 'px';
-      bub.style.bottom = Math.round(hr.bottom - r.top + 8) + 'px';
-      clearTimeout(sbTimer); sbTimer = setTimeout(() => (bub.hidden = true), 1100);
-    }
-    if (was === 0 && speed > 0 && started && !rpaused && t < D) playing = true;   // from 0 the writing goes on
+    const sv = q('.spv');
+    sv.textContent = spLabel(speed); sv.classList.toggle('z', speed === 0);
+    q('.spm').disabled = speed <= 0; q('.spp').disabled = speed >= LADDER[LADDER.length - 1];
+    if (was === 0 && speed > 0 && started && !rpaused && t < D) { playing = true; follow = true; }   // from 0 the writing goes on
     dirty = true;
   }
-  q('.speed').oninput = (e) => setSpeed(v2s(Number(e.target.value)));
-  // auto-pause: off -> after every step -> after every note -> after every line -> off  (the same choice as in the settings)
-  const pz = q('.pz');
-  const paintPz = () => { pz.classList.toggle('on', pauseMode !== 'off'); pz.title = 'وەستانی خۆکار: ' + PNAME[pauseMode]; };
-  paintPz();
-  pz.onclick = () => {
-    const order = ['off', 'block', 'note', 'line'];
-    pauseMode = order[(order.indexOf(pauseMode) + 1) % order.length];
-    settings.set('skPause', pauseMode);
-    if (pauseMode === 'off') hold(false);
-    paintPz();
-    say('وەستانی خۆکار: ' + PNAME[pauseMode], 2500);
+  const stepSpeed = (dir) => {
+    const E = 1e-6;
+    if (dir > 0 && speed <= 0) setSpeed(prevSpeed || 1);                       // from the stop the writing goes on at the speed it had
+    else if (dir > 0) { const v = LADDER.find((x) => x > speed + E); if (v != null) setSpeed(v); }
+    else { const c = LADDER.filter((x) => x < speed - E); if (c.length) setSpeed(c[c.length - 1]); }
   };
+  q('.spm').onclick = () => stepSpeed(-1);
+  q('.spp').onclick = () => stepSpeed(1);
+  q('.spv').onclick = () => setSpeed(1);                // a tap on the value brings back the normal speed
+  setSpeed(speed);
   // the first start comes from the «دەستپێکردن» button (or ● / a tap): the board never starts by itself
   function begin() {
     started = true; q('.sk-start').hidden = true; hold(false);

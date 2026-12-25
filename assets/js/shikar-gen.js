@@ -100,6 +100,9 @@ const blobToData = (blob) => new Promise((ok, no) => { const r = new FileReader(
 // the first line of a solution is often the given data: its label then stands alone on the line above it
 const startsWithGiven = (k) => isGivenBg(k.bg) || (k.t === 'p' && /^\s*<span class="bdg"[^>]*--bl:\s*#(f2dbdb|e5b8b7)/i.test(k.h || ''));
 // a solution is written out in the page: its label first, then everything inside it
+// width (px of the 980 px page) of a picture or figure whose width in the booklet is w0: about 2.4 times as big; not smaller than 480 unless it is tiny
+const figW = (w0) => Math.round(Math.min(980, w0 >= 120 ? Math.max(w0 * 2.4, 480) : w0 * 2.4));
+
 export function flatten(blocks) {
   const out = [];
   for (const b of blocks) {
@@ -157,18 +160,16 @@ async function openSession(blocks, fk, onStage) {
       const node = d.importNode(el, true);
       node.removeAttribute('data-edit'); node.removeAttribute('data-rep');
       root.appendChild(node);
-      if (node.classList.contains('b-img') && !node.classList.contains('b-svg')) {
-        const im = node.querySelector('img');
-        if (im && b.m) {
-          im.dataset.m = b.m;
-          const w = Math.min(980, Math.round((b.w || 300) * 1.3));
-          node.querySelector('img').style.width = w + 'px';
-          node.querySelector('img').style.aspectRatio = '';
-        }
-      } else if (node.classList.contains('b-svg')) {
-        const sv = node.querySelector('svg');
-        if (sv) { sv.style.width = Math.min(980, Math.round((b.w || 520) * 1.3)) + 'px'; sv.style.height = 'auto'; }
-      }
+    }
+    // pictures and figures are drawn much larger than in the booklet, so that the writing inside them can be read on a phone;
+    // the figure box gets the same width (the booklet sets its --w to the small size), and it never leaves its container
+    for (const fg of root.querySelectorAll('figure.b-img')) {
+      const w0 = parseFloat(fg.style.getPropertyValue('--w')) || (fg.classList.contains('b-svg') ? 520 : 300);
+      const w = figW(w0);
+      fg.style.setProperty('--w', w + 'px');
+      const im = fg.querySelector('img'), sv = fg.querySelector('svg');
+      if (im) { im.style.width = w + 'px'; im.style.aspectRatio = ''; }
+      if (sv) { sv.style.width = w + 'px'; sv.style.height = 'auto'; }
     }
     // no stretched letters (tatweel) in handwriting
     const tw = d.createTreeWalker(root, 4);
