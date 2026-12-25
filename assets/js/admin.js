@@ -4,7 +4,7 @@
 import { icon } from './icons.js';
 import { rpc } from './api.js';
 import { $, $$, h, esc, modal, toast, confirmBox, promptBox, fmtTime } from './ui.js';
-import { session, contentIndex, cachedEdits, fetchEdits, localEv } from './store.js';
+import { session, contentIndex, cachedEdits, fetchEdits, localEv, downloadsIndex, downloadBlob } from './store.js';
 import { GRADE_NAMES } from './art.js';
 
 const tok = () => session.get().token;
@@ -13,8 +13,8 @@ const REPO = 'rzgaras1989/Physics-all';
 const RAW_BACKUP = `https://raw.githubusercontent.com/${REPO}/backup/physics-all-backup.b64`;
 let ctx = null;
 
-const PANELS = { codes, stats, content, sync, sec };
-const TITLES = { codes: 'کۆدی قوتابیان', stats: 'ئامار', content: 'بەش و دەستکارییەکان', sync: 'Supabase و GitHub', sec: 'وشەی نهێنی' };
+const PANELS = { codes, stats, content, sync, sec, dl };
+const TITLES = { codes: 'کۆدی قوتابیان', stats: 'ئامار', content: 'بەش و دەستکارییەکان', sync: 'Supabase و GitHub', sec: 'وشەی نهێنی', dl: 'داگرتنی PDF و Word' };
 
 export function openPanel(name, c) {
   ctx = c;
@@ -392,4 +392,50 @@ async function sec(body) {
     $$('input', body).forEach((i) => (i.value = ''));
     toast('وشەی نهێنی گۆڕدرا ✓');
   };
+}
+
+
+// ---------------------------------------------------------------- PDF / Word downloads of the whole book, every part and every lesson
+const MB = (n) => (n / 1048576 >= 10 ? Math.round(n / 1048576) : (n / 1048576).toFixed(1)) + ' MB';
+const MIME = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
+async function dl(body) {
+  const idx = await downloadsIndex();
+  const grades = Object.keys(idx.grades).sort();
+  let g = grades[0];
+  const row = (e, cls = '') => `<div class="dl-row ${cls}" data-f="${esc(e.file)}">
+      <div class="dl-t"><b>${esc(e.title)}</b></div>
+      <div class="dl-b">${['pdf', 'docx'].filter((x) => e[x]).map((x) => `<button class="btn sm ${x === 'pdf' ? 'soft' : 'ghost'}" data-x="${x}">${icon('download')} ${x === 'pdf' ? 'PDF' : 'Word'} <small dir="ltr">${MB(e[x])}</small></button>`).join('')}</div>
+    </div>`;
+  const draw = () => {
+    const I = idx.grades[g];
+    body.innerHTML = `
+      <div class="seg gsel">${grades.map((x) => `<button data-g="${x}" class="${x === g ? 'on' : ''}">پۆلی ${x}</button>`).join('')}</div>
+      <p class="muted small" style="margin:6px 0 10px">هەموو فایلەکان بە فۆنتی Sarchia Jihad و دیزاینی ڕەنگاوڕەنگن؛ هەر بەش و هەر بەندێک لە پەڕەیەکی نوێ دەست پێ دەکات. Word هاوکێشەی ڕاستەقینەی تێدایە. بۆ ئەوەی فۆنتەکە لە Word دەربکەوێت، دەبێت لەسەر کۆمپیوتەرەکەت دایبمەزرێنیت.</p>
+      <div class="card pad dl-whole">${row(I.whole, 'whole')}</div>
+      ${I.sections.map((s) => `<details class="card pad dl-sec"><summary>${esc(s.title)}</summary>
+        ${row({ ...s, title: 'هەموو ئەم بەشە' }, 'sec')}${s.parts.map((p) => row(p, 'part')).join('')}</details>`).join('')}`;
+  };
+  draw();
+  body.addEventListener('click', async (e) => {
+    const gb = e.target.closest('[data-g]');
+    if (gb) { g = gb.dataset.g; draw(); return; }
+    const b = e.target.closest('[data-x]');
+    if (!b) return;
+    const file = b.closest('[data-f]').dataset.f, ext = b.dataset.x;
+    const find = (I) => [I.whole, ...I.sections, ...I.sections.flatMap((s) => s.parts)].find((x) => x.file === file);
+    const ent = find(idx.grades[g]);
+    if (b.dataset.busy) return;
+    b.dataset.busy = 1;
+    const old = b.innerHTML;
+    b.innerHTML = '<span class="spin" style="width:14px;height:14px"></span> ...';
+    try {
+      const blob = await downloadBlob(file, ext, MIME[ext]);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = `${ent.name}.${ext}`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      toast('دابەزێنرا ✓');
+    } catch (ex) { console.error(ex); toast('نەتوانرا دابگیرێت؛ ئینتەرنێتەکەت بپشکنە'); }
+    b.innerHTML = old; delete b.dataset.busy;
+  });
 }

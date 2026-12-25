@@ -1,0 +1,46 @@
+/* print / PDF design of the booklet: A4, a framed page, a header band and a footer band on every page */
+:root{--kfont:"S Jihad","Vazirmatn","Naskh",sans-serif;--sec-a:#13306d;--sec-b:#2f6fbf;--hd-gold:#ffcf3f;--hd-ink:#13306d;--paper:#fff;--paper2:#f6f8fd;--ink:#101b34;--line:#d9e0ee;--ans-bg:#fff7f0;--sol-bg:#f3f8ff;--accent:var(--sec-b);--accent2:#7c3aed;--accent3:#d97706}
+@page{size:A4;margin:27mm 17mm 26mm 17mm}
+*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+html,body{height:auto!important;overflow:visible!important;background:none!important;font-family:var(--kfont);font-size:15px;line-height:1.9;color:#101b34;font-weight:500}
+main{display:block}
+/* the title box of a part */
+.sec-title{margin:2mm 14mm 6mm!important;padding:.5em 1em!important;border-radius:22px!important;border:3px solid var(--sec-b)!important;background:linear-gradient(180deg,var(--hd-soft),#fff)!important;box-shadow:0 0 0 4px #fff,0 0 0 6px var(--sec-b);text-align:center;break-inside:avoid;break-after:avoid}
+.sec-title .b-p{font-size:1.1em}
+.b-h{break-after:avoid;page-break-after:avoid}
+.b-h.lv1{break-before:page;page-break-before:always;font-size:1.28em;margin:0 0 .5em}
+.b-h.lv1 .h-in{box-shadow:none;border-radius:14px}
+.sec-title+.b-h.lv1{break-before:avoid;page-break-before:avoid}
+.b-h.lv2{font-size:1.12em;margin:1em 0 .45em}
+.b-h.lv3{font-size:1.03em;margin:.9em 0 .3em}
+.b-eq,.b-img,.b-anim,.b-svg,.b-tbl tr,.b-box,.b-sol .sol-in>.blk,figure{break-inside:avoid;page-break-inside:avoid}
+.b-p{orphans:2;widows:2;margin:.22em 0}
+.b-eq{overflow:visible!important}
+.b-tw{overflow:visible!important;box-shadow:none;margin:.9em 0;border-radius:14px}
+.b-tbl{font-size:.92em}
+.b-img{margin:.7em auto}
+.b-img img{border-radius:6px;box-shadow:none!important;cursor:auto;background:none}
+.b-img.flt{float:none}
+.b-anim{border:0;padding:0;background:none}
+.vchip,.anim-hint{display:none!important}
+.b-anim img{width:100%;height:auto;display:block;margin:0 auto}
+.b-box{border-radius:14px}
+/* answers and solutions: opened, with a label bar */
+.b-sol{margin:.45em 0 .8em}
+.sol-btn{pointer-events:none;box-shadow:none!important;height:1.9em;font-size:.8em;margin-bottom:-.2em;position:relative;z-index:1}
+.sol-btn .chev{display:none}
+.sol-btn .ic{display:none}
+.sol-body{display:block!important;opacity:1!important}
+.sol-in{overflow:visible!important}
+.b-sol.open>.sol-body>.sol-in{margin-top:-.5em!important;padding:.9em .9em .4em!important;border:1.5px solid color-mix(in srgb,var(--sec-b) 45%,transparent)!important;background:var(--sol-bg)!important;border-radius:12px!important}
+.kind-ans.open>.sol-body>.sol-in{background:var(--ans-bg)!important;border-color:color-mix(in srgb,#d97706 55%,transparent)!important}
+.sol-in>.blk.rv-wait{display:block!important}
+.kind-sol>.sol-btn{background:var(--sec-b)!important;color:#fff}
+.kind-ans>.sol-btn{background:#d97706!important;color:#fff}
+a{color:inherit;text-decoration:none}
+.b-h.lv1 .bdg{background:none!important;color:var(--hd-gold)!important;padding:0!important;margin:0!important;border-radius:0}
+.b-h.lv1 .h-in{background:linear-gradient(135deg,var(--sec-a),var(--sec-b))!important}
+.sol-btn{break-after:avoid;page-break-after:avoid;display:flex}
+.sol-body{break-before:avoid;page-break-before:avoid}
+.b-sol.keep{break-inside:avoid;page-break-inside:avoid}
+.b-h{break-after:avoid;page-break-after:avoid}

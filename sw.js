@@ -1,5 +1,5 @@
 // Service worker: offline shell + cached (still encrypted) content.
-const VERSION = 'b48517f692';
+const VERSION = '529242a22a';
 const SHELL = `pa-shell-${VERSION}`;
 const DATA = `pa-data-${VERSION}`;
 const ASSETS = [
@@ -39,6 +39,8 @@ self.addEventListener('fetch', (e) => {
     }).catch(() => caches.match('index.html')));
     return;
   }
+  // encrypted PDF / Word downloads are big: straight from the network, never cached
+  if (/\/d\/[^/]+\.bin$/.test(path)) return;
   // encrypted content + images + vendor libs: cache first
   if (/\/(c|m)\/[^/]+\.bin$/.test(path) || path.includes('/vendor/')) {
     e.respondWith(caches.match(req, { ignoreSearch: true }).then((hit) => hit || fetch(req).then((r) => {

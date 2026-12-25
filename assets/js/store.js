@@ -95,6 +95,14 @@ export async function sectionData(id) {
   return d;
 }
 
+// ---------------------------------------------------------------- downloads (PDF / Word, encrypted like everything else)
+export async function downloadsIndex() { return loadJSON('d/index.bin'); }
+export async function downloadBlob(file, ext, mime) {
+  const buf = await fetchBin(`d/${file}.${ext}.bin`);
+  const plain = await decryptBuf(buf);
+  return new Blob([plain], { type: mime });
+}
+
 // ---------------------------------------------------------------- media
 const mediaUrls = new Map();
 export async function mediaUrl(name) {

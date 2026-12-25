@@ -1,0 +1,727 @@
+"""Word (.docx) book from the block data.  usage: make_docx.py <grade 10|11> [sections ...] [--out file.docx]
+ - font 47_Sarchia_Jihad (Word shows it when installed), maths as real Word equations (OMML)
+ - every part and every «بەندی» (lv1 heading) starts on a new page, frame + header + footer + page numbers
+"""
+import json, re, sys, os, io, copy
+from docx import Document
+from docx.shared import Pt, Mm, Cm, RGBColor, Emu
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.enum.section import WD_SECTION
+from docx.enum.table import WD_TABLE_ALIGNMENT
+from docx.oxml.ns import qn
+from docx.oxml import OxmlElement, parse_xml
+from lxml import html as LH, etree
+import mathml2omml
+from PIL import Image
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+M_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/math'
+FONT = '47_Sarchia_Jihad'
+MFONT = 'Cambria Math'
+BASE = 13  # pt
+THEME = {'s1': ('13306d', '2f6fbf', 'e8f0fc'), 's2': ('0d4a47', '1f9a8a', 'e3f5f2'), 's3': ('35541a', '6b9a3a', 'eef5e2'),
+         's4': ('7a3a0c', 'd9782b', 'fdf0e3'), 's5': ('47196b', '8a4fc4', 'f2e9fb'), 's6': ('0c3d6b', '2a8fd0', 'e4f2fb'),
+         's7': ('6b1130', 'c23b62', 'fbe8ee'), 'g11': ('3d2470', '7a55c7', 'eee8fa')}
+SECNAME = {'s1': 'بەشی یەکەم', 's2': 'بەشی دووەم', 's3': 'بەشی سێیەم', 's4': 'بەشی چوارەم', 's5': 'بەشی پێنجەم', 's6': 'بەشی شەشەم', 's7': 'بەشی حەوتەم'}
+GNAME = {'10': 'پۆلی دەیەمی زانستی', '11': 'پۆلی یازدەیەمی زانستی'}
+ARAB = re.compile(r'[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]')
+
+args = sys.argv[1:]
+grade = args.pop(0)
+out = None
+if '--out' in args:
+    i = args.index('--out'); out = args[i + 1]; del args[i:i + 2]
+RFROM, RTO, NOCOVER = 0, None, False
+if '--from' in args:
+    i = args.index('--from'); RFROM = int(args[i + 1]); del args[i:i + 2]
+if '--to' in args:
+    i = args.index('--to'); RTO = int(args[i + 1]); del args[i:i + 2]
+if '--nocover' in args:
+    args.remove('--nocover'); NOCOVER = True
+secs = args or [f's{i}' for i in range(1, 8)]
+out = out or f'{HERE}/out/physics_grade{grade}.docx'
+
+
+# ------------------------------------------------------------------ low level helpers
+def el(tag, **attrs):
+    e = OxmlElement(tag)
+    for k, v in attrs.items():
+        e.set(qn('w:' + k), str(v))
+    return e
+
+
+def set_fonts(rpr, font=FONT):
+    rf = rpr.find(qn('w:rFonts'))
+    if rf is None:
+        rf = el('w:rFonts'); rpr.insert(0, rf)
+    for a in ('ascii', 'hAnsi', 'cs', 'eastAsia'):
+        rf.set(qn('w:' + a), font)
+
+
+def hexcol(c, default=None):
+    if not c: return default
+    c = c.strip().lstrip('#')
+    if re.fullmatch(r'[0-9a-fA-F]{6}', c): return c.upper()
+    if re.fullmatch(r'[0-9a-fA-F]{3}', c): return ''.join(x * 2 for x in c).upper()
+    return default
+
+
+def shade(pr, fill):
+    for s in pr.findall(qn('w:shd')): pr.remove(s)
+    pr.append(el('w:shd', val='clear', color='auto', fill=fill))
+
+
+def parse_style(s):
+    d = {}
+    for part in (s or '').split(';'):
+        if ':' in part:
+            k, v = part.split(':', 1); d[k.strip()] = v.strip()
+    return d
+
+
+# ------------------------------------------------------------------ document / styles
+doc = Document()
+st = doc.styles['Normal']
+st.font.size = Pt(BASE)
+set_fonts(st.element.get_or_add_rPr())
+rp = st.element.get_or_add_rPr()
+rp.append(el('w:szCs', val=BASE * 2))
+pf = st.paragraph_format
+pf.space_after = Pt(3); pf.space_before = Pt(0); pf.line_spacing = 1.3
+# default paragraph properties: right-to-left
+ppd = st.element.get_or_add_pPr(); ppd.append(el('w:bidi'))
+# document defaults for complex script language
+dd = doc.styles.element.find(qn('w:docDefaults'))
+if dd is not None:
+    rpd = dd.find('.//' + qn('w:rPr'))
+    if rpd is not None:
+        lang = rpd.find(qn('w:lang'))
+        if lang is None:
+            lang = el('w:lang'); rpd.append(lang)
+        lang.set(qn('w:bidi'), 'ckb-IQ')
+        set_fonts(rpd)
+
+sec0 = doc.sections[0]
+sec0.page_width = Mm(210); sec0.page_height = Mm(297)
+
+
+def add_run(p, text, color=None, bold=False, size=None, italic=False, sup=False, sub=False, shd=None, hl=None, font=FONT):
+    if text == '': return None
+    parts = []
+    # split into runs by script so every run has the right direction/font
+    for m in re.finditer(r'[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF\u200c\u200d]+|[^\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF\u200c\u200d]+', text):
+        parts.append(m.group(0))
+    last = None
+    for seg in parts:
+        arab = bool(ARAB.search(seg))
+        if not arab and not seg.strip() and last is not None:   # keep spaces with the neighbour script
+            arab = last
+        r = p.add_run(seg)
+        rpr = r._r.get_or_add_rPr()
+        set_fonts(rpr, font)
+        if arab: rpr.append(el('w:rtl'))
+        if bold:
+            rpr.append(el('w:b')); rpr.append(el('w:bCs'))
+        if italic:
+            rpr.append(el('w:i')); rpr.append(el('w:iCs'))
+        if color: rpr.append(el('w:color', val=color))
+        if size:
+            rpr.append(el('w:sz', val=int(round(size * 2)))); rpr.append(el('w:szCs', val=int(round(size * 2))))
+        if hl: rpr.append(el('w:highlight', val=hl))
+        if shd: rpr.append(el('w:shd', val='clear', color='auto', fill=shd))
+        if sup: rpr.append(el('w:vertAlign', val='superscript'))
+        if sub: rpr.append(el('w:vertAlign', val='subscript'))
+        # schema order: rFonts b bCs i iCs color sz szCs highlight u shd vertAlign rtl   -> sort
+        order = ['rFonts', 'b', 'bCs', 'i', 'iCs', 'color', 'sz', 'szCs', 'highlight', 'shd', 'vertAlign', 'rtl']
+        kids = list(rpr)
+        kids.sort(key=lambda k: order.index(etree.QName(k).localname) if etree.QName(k).localname in order else 99)
+        for k in kids: rpr.remove(k)
+        for k in kids: rpr.append(k)
+        last = arab
+    return None
+
+
+def leaf_colors(m, default):
+    """colour of every non-empty text leaf of a MathML tree (document order)"""
+    res = []
+    def walk(e, col):
+        css = parse_style(e.get('style')) if isinstance(e.tag, str) else {}
+        if '--cl' in css: col = hexcol(css['--cl'], col)
+        if e.tag in ('mi', 'mn', 'mo', 'mtext'):
+            if (e.text or '').strip() != '' or (e.text or '') != '':
+                if (e.text or '') != '': res.append(col)
+            return
+        for c in e:
+            if isinstance(c.tag, str): walk(c, col)
+    walk(m, default)
+    return res
+
+
+def omml(m, color=None, size=None, display=False):
+    """m: lxml <math> element (parsed with the html parser)"""
+    cols = leaf_colors(m, color)
+    x = etree.tostring(m, method='xml', with_tail=False).decode()
+    x = re.sub(r'<math\b', '<math xmlns="http://www.w3.org/1998/Math/MathML"', x, count=1)
+    try:
+        x = mathml2omml.convert(x)
+    except Exception as e:  # pragma: no cover
+        print('omml fail', e, x[:80]); return None
+    x = re.sub(r'(<m:pos m:val="(?:top|bot)"/>)</m:groupChr>', r'\1</m:groupChrPr>', x)
+    try:
+        root = etree.fromstring(f'<root xmlns:m="{M_NS}" xmlns:w="{W_NS}">{x}</root>')
+    except etree.XMLSyntaxError as e:
+        print('omml bad xml', e); return None
+    runs = list(root.iter(f'{{{M_NS}}}r'))
+    full = [r for r in runs if (r.find(f'{{{M_NS}}}t') is not None and (r.find(f'{{{M_NS}}}t').text or '') != '')]
+    use = cols if len(cols) == len(full) else None
+    fullset = set(id(r) for r in full)
+    k = 0
+    for r in runs:
+        t = r.find(f'{{{M_NS}}}t')
+        txt = (t.text or '') if t is not None else ''
+        if t is not None and txt == '':          # <mspace>: a real (non-breaking) space in a normal-text run
+            t.text = '\u00a0'
+            rp0 = r.find(f'{{{M_NS}}}rPr')
+            if rp0 is None:
+                rp0 = etree.Element(f'{{{M_NS}}}rPr'); r.insert(0, rp0)
+            if rp0.find(f'{{{M_NS}}}nor') is None: etree.SubElement(rp0, f'{{{M_NS}}}nor')
+            txt = '\u00a0'
+        c = color
+        if id(r) in fullset and use is not None:
+            c = use[k]; k += 1
+        wr = etree.Element(f'{{{W_NS}}}rPr')
+        rf = etree.SubElement(wr, f'{{{W_NS}}}rFonts')
+        f = FONT if ARAB.search(txt) else MFONT
+        for a in ('ascii', 'hAnsi', 'cs', 'eastAsia'): rf.set(f'{{{W_NS}}}{a}', f)
+        if c:
+            ce = etree.SubElement(wr, f'{{{W_NS}}}color'); ce.set(f'{{{W_NS}}}val', c)
+        if size:
+            s1 = etree.SubElement(wr, f'{{{W_NS}}}sz'); s1.set(f'{{{W_NS}}}val', str(int(size * 2)))
+            s2 = etree.SubElement(wr, f'{{{W_NS}}}szCs'); s2.set(f'{{{W_NS}}}val', str(int(size * 2)))
+        rpr = r.find(f'{{{M_NS}}}rPr')
+        if rpr is not None: rpr.addnext(wr)
+        else: r.insert(0, wr)
+    om = root[0]
+    wrapper = f'<w:p xmlns:w="{W_NS}" xmlns:m="{M_NS}">{etree.tostring(om).decode()}</w:p>'
+    return parse_xml(wrapper)[0]
+
+
+# ------------------------------------------------------------------ block rendering
+class Ctx:
+    def __init__(self, sec, th, width_cm):
+        self.sec = sec; self.th = th; self.width_cm = width_cm
+        self.ink = None; self.size = BASE; self.bold = False
+
+
+def new_par(cont, ctx=None, align=None, keep_next=False, keep_lines=False, before=None, after=None):
+    if hasattr(cont, '_fresh') and cont._fresh:
+        p = cont._fresh_p; cont._fresh = False
+    else:
+        p = cont.add_paragraph()
+    ppr = p._p.get_or_add_pPr()
+    if ppr.find(qn('w:bidi')) is None: ppr.append(el('w:bidi'))
+    if align == 'c': p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    elif align == 'j': p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+    if keep_next: p.paragraph_format.keep_with_next = True
+    if keep_lines: p.paragraph_format.keep_together = True
+    if before is not None: p.paragraph_format.space_before = Pt(before)
+    if after is not None: p.paragraph_format.space_after = Pt(after)
+    return p
+
+
+def inline(p, node, st, ctx):
+    """st = dict(color,bold,size,italic,sup,sub,shd,hl)"""
+    def emit(t, s):
+        t = t.replace('\u00a0', ' ')
+        if t: add_run(p, t, color=s.get('color'), bold=s.get('bold'), size=s.get('size'), italic=s.get('italic'), sup=s.get('sup'), sub=s.get('sub'), shd=s.get('shd'), hl=s.get('hl'))
+    if node.text: emit(re.sub(r'\s+', ' ', node.text), st)
+    for ch in node:
+        tag = ch.tag if isinstance(ch.tag, str) else ''
+        s = dict(st)
+        cls = (ch.get('class') or '').split()
+        css = parse_style(ch.get('style'))
+        if tag == 'math' and math_simple(ch):
+            for txt, ital in math_runs(ch):
+                s2 = dict(s); s2['italic'] = ital or s.get('italic')
+                t2 = txt.replace('\u00a0', ' ')
+                add_run(p, t2, color=s2.get('color'), bold=s2.get('bold'), size=s2.get('size') or ctx.size, italic=s2['italic'], sup=s2.get('sup'), sub=s2.get('sub'), shd=s2.get('shd'), hl=s2.get('hl'), font=FONT if ARAB.search(t2) else MFONT)
+        elif tag == 'math':
+            o = omml(ch, color=s.get('color'), size=s.get('size') or ctx.size)
+            if o is not None: p._p.append(o)
+            else:
+                for txt, ital in math_runs(ch):
+                    add_run(p, txt, color=s.get('color'), size=s.get('size') or ctx.size, italic=ital, font=MFONT)
+        elif tag == 'br':
+            p.add_run().add_break()
+        elif tag in ('svg', 'img'):
+            pass
+        else:
+            if tag in ('b', 'strong'): s['bold'] = True
+            if tag in ('i', 'em'): s['italic'] = True
+            if tag == 'sup': s['sup'] = True
+            if tag == 'sub': s['sub'] = True
+            if tag == 'mark': s['hl'] = 'yellow'
+            if 'c' in cls and '--cl' in css and not ctx.ink: s['color'] = hexcol(css['--cl'], s.get('color'))
+            if 'bdg' in cls:
+                s['bold'] = True
+                if getattr(ctx, 'force_color', None): s['color'] = ctx.force_color
+                elif '--tl' in css: s['color'] = hexcol(css['--tl'], s.get('color'))
+            if 'hl' in cls:
+                if 'hl-yellow' in cls: s['hl'] = 'yellow'
+                else: s['shd'] = 'B7E4E4'
+            if 'font-size' in css and css['font-size'].endswith('em'):
+                try: s['size'] = (s.get('size') or ctx.size) * float(css['font-size'][:-2])
+                except ValueError: pass
+            if css.get('font-weight') in ('700', 'bold', '800', '900'): s['bold'] = True
+            if 'gap' in cls:
+                emit('    ', s)
+            if 'tnum' in cls: pass
+            inline(p, ch, s, ctx)
+        if ch.tail: emit(re.sub(r'\s+', ' ', ch.tail), st)
+
+
+SIMPLE = {'mrow', 'mi', 'mn', 'mo', 'mtext', 'mspace'}
+
+
+def math_simple(m):
+    for e in m.iter():
+        if e is m or not isinstance(e.tag, str): continue
+        if e.tag not in SIMPLE: return False
+    return True
+
+
+def math_runs(m):
+    out = []
+    for e in m.iter():
+        if e is m or not isinstance(e.tag, str): continue
+        if e.tag == 'mspace':
+            w = re.sub(r'[^0-9.]', '', e.get('width') or '0.28') or '0.28'
+            try: n = max(1, min(6, round(float(w) / 0.28)))
+            except ValueError: n = 1
+            out.append((' ' * n, False))
+        elif e.tag in ('mi', 'mn', 'mo', 'mtext'):
+            t = (e.text or '')
+            if not t: continue
+            ital = e.tag == 'mi' and len(t) == 1 and e.get('mathvariant') != 'normal' and not ARAB.search(t)
+            out.append((t, ital))
+    return out
+
+
+def frag(h):
+    return LH.fragment_fromstring(h or '', create_parent='div')
+
+
+def do_p(b, cont, ctx, **kw):
+    p = new_par(cont, ctx, align={'c': 'c', 'j': 'j'}.get(b.get('a')), **kw)
+    st = {'color': ctx.ink, 'bold': ctx.bold, 'size': ctx.size}
+    inline(p, frag(b['h']), st, ctx)
+    return p
+
+
+def do_eq(b, cont, ctx):
+    p = new_par(cont, ctx, align='c', before=2, after=2, keep_lines=True)
+    m = frag(b['h'])
+    if len(m) == 1 and m[0].tag == 'math': m = m[0]
+    else:
+        mm = m.find('.//math')
+        m = mm if mm is not None else None
+    if m is None: return p
+    base = {'color': ctx.ink, 'size': ctx.size, 'bold': ctx.bold}
+    if math_simple(m):                      # a label / plain number: ordinary text, not a Word equation
+        cols = leaf_colors(m, ctx.ink)
+        k = 0
+        for e in m.iter():
+            if not isinstance(e.tag, str) or e is m: continue
+            if e.tag == 'mspace':
+                add_run(p, ' ', size=ctx.size); continue
+            if e.tag in ('mi', 'mn', 'mo', 'mtext') and (e.text or '') != '':
+                t = e.text; c = cols[k] if k < len(cols) else ctx.ink; k += 1
+                ital = e.tag == 'mi' and len(t) == 1 and e.get('mathvariant') != 'normal' and not ARAB.search(t)
+                add_run(p, t, color=c, size=ctx.size, italic=ital, bold=('mb' in (e.get('class') or '').split()) and False, font=FONT if ARAB.search(t) else MFONT)
+        return p
+    o = omml(m, color=ctx.ink, size=ctx.size)
+    if o is not None:
+        mp = etree.Element(f'{{{M_NS}}}oMathPara', nsmap={'m': M_NS}); mp.append(o)
+        p._p.append(mp)
+    else:
+        for txt, ital in math_runs(m):
+            add_run(p, txt, color=ctx.ink, size=ctx.size, italic=ital, font=MFONT)
+    return p
+
+
+def do_h(b, cont, ctx):
+    lv = b.get('lv', 1)
+    th = ctx.th
+    p = new_par(cont, ctx, align='c' if b.get('a') == 'c' else None, keep_next=True, keep_lines=True, before=10 if lv == 1 else 8, after=6)
+    ppr = p._p.get_or_add_pPr()
+    if lv == 1:
+        if ctx.newpage: p.paragraph_format.page_break_before = True
+        shade(ppr, th[0])
+        pb = el('w:pBdr')
+        for side in ('top', 'left', 'bottom', 'right'):
+            pb.append(el('w:' + side, val='single', sz=10, space=4, color=th[1]))
+        ppr.append(pb)
+        st = {'color': 'FFFFFF', 'bold': True, 'size': BASE + 3}
+    elif lv == 2:
+        pb = el('w:pBdr'); pb.append(el('w:bottom', val='single', sz=12, space=2, color=th[1])); ppr.append(pb)
+        shade(ppr, th[2])
+        st = {'color': th[0], 'bold': True, 'size': BASE + 1.5}
+    else:
+        st = {'color': th[1], 'bold': True, 'size': BASE + 0.5}
+    # heading paragraphs keep their own colours only on level 3
+    sav = ctx.ink
+    ctx.force_color = None if lv == 1 else (th[0] if lv == 2 else th[1])
+    ctx.ink = 'x' if lv != 3 else None   # truthy: ignore span colours (.c) inside lv1/lv2 headings (white / dark ink)
+    inline(p, frag(b['h']), st, ctx)
+    ctx.ink = sav; ctx.force_color = None
+    ctx.newpage = True
+    # ppr child order (shd/pBdr must precede spacing etc.) -> sort
+    order = ['keepNext', 'keepLines', 'pageBreakBefore', 'pBdr', 'shd', 'bidi', 'spacing', 'ind', 'jc']
+    kids = list(ppr)
+    kids.sort(key=lambda k: order.index(etree.QName(k).localname) if etree.QName(k).localname in order else 50)
+    for k in kids: ppr.remove(k)
+    for k in kids: ppr.append(k)
+    return p
+
+
+def cell_borders(cell, color, sz=6, sides=('top', 'left', 'bottom', 'right')):
+    tcpr = cell._tc.get_or_add_tcPr()
+    b = el('w:tcBorders')
+    for s in ('top', 'left', 'bottom', 'right'):
+        if s in sides: b.append(el('w:' + s, val='single', sz=sz, space=0, color=color))
+        else: b.append(el('w:' + s, val='nil'))
+    tcpr.append(b)
+
+
+def cell_margins(cell, top=60, bottom=60, left=110, right=110):
+    tcpr = cell._tc.get_or_add_tcPr()
+    m = el('w:tcMar')
+    for k, v in (('top', top), ('left', left), ('bottom', bottom), ('right', right)):
+        m.append(el('w:' + k, w=v, type='dxa'))
+    tcpr.append(m)
+
+
+def tc_sort(cell):
+    tcpr = cell._tc.get_or_add_tcPr()
+    order = ['cnfStyle', 'tcW', 'gridSpan', 'hMerge', 'vMerge', 'tcBorders', 'shd', 'noWrap', 'tcMar', 'textDirection', 'tcFitText', 'vAlign', 'hideMark']
+    kids = list(tcpr)
+    kids.sort(key=lambda k: order.index(etree.QName(k).localname) if etree.QName(k).localname in order else 50)
+    for k in kids: tcpr.remove(k)
+    for k in kids: tcpr.append(k)
+
+
+def make_table(cont, rows, cols, width_cm):
+    t = cont.add_table(rows=rows, cols=cols)
+    if getattr(cont, '_fresh', False):      # table first in a cell: the empty start paragraph is not needed
+        cont._fresh_p._p.getparent().remove(cont._fresh_p._p); cont._fresh = False
+    tblpr = t._tbl.tblPr
+    tblpr.append(el('w:bidiVisual'))
+    t.alignment = WD_TABLE_ALIGNMENT.CENTER
+    t.autofit = False
+    lay = el('w:tblLayout', type='fixed'); tblpr.append(lay)
+    tw = tblpr.find(qn('w:tblW'))
+    if tw is None:
+        tw = el('w:tblW'); tblpr.append(tw)
+    tw.set(qn('w:w'), str(int(width_cm / 2.54 * 1440))); tw.set(qn('w:type'), 'dxa')
+    order = ['tblStyle', 'tblpPr', 'tblOverlap', 'bidiVisual', 'tblStyleRowBandSize', 'tblStyleColBandSize', 'tblW', 'jc', 'tblCellSpacing', 'tblInd', 'tblBorders', 'shd', 'tblLayout', 'tblCellMar', 'tblLook']
+    kids = list(tblpr)
+    kids.sort(key=lambda k: order.index(etree.QName(k).localname) if etree.QName(k).localname in order else 50)
+    for k in kids: tblpr.remove(k)
+    for k in kids: tblpr.append(k)
+    return t
+
+
+def mark_fresh(cell):
+    cell._fresh = True
+    cell._fresh_p = cell.paragraphs[0]
+    p = cell.paragraphs[0]._p.get_or_add_pPr()
+    if p.find(qn('w:bidi')) is None: p.append(el('w:bidi'))
+
+
+def set_col_width(t, widths_cm):
+    grid = t._tbl.tblGrid
+    for i, gc in enumerate(grid.findall(qn('w:gridCol'))):
+        gc.set(qn('w:w'), str(int(widths_cm[i] / 2.54 * 1440)))
+
+
+def fill_cell_end(cell):
+    """Word needs a paragraph last in every cell; drop an unused empty first paragraph when there is content"""
+    if getattr(cell, '_fresh', False):
+        cell._fresh = False
+        # unused: leave the single empty paragraph (it is the required one)
+        p = cell._fresh_p
+        pp = p.paragraph_format; pp.space_after = Pt(0); pp.space_before = Pt(0)
+        for r in p.runs: pass
+    else:
+        last = cell.paragraphs[-1]
+        if not last.text.strip() and len(cell._tc) > 2 and last._p.getprevious() is not None and last._p.getprevious().tag == qn('w:tbl'):
+            pass  # the paragraph after a nested table must stay
+
+
+def do_box(b, cont, ctx, title=False):
+    th = ctx.th
+    bg = hexcol((b.get('bg') or [None])[0], 'F4F7FD'); bd = hexcol((b.get('bd') or [None])[0], th[1])
+    if title: bg, bd = th[2], th[1]
+    t = make_table(cont, 1, 1, ctx.width_cm)
+    c = t.cell(0, 0)
+    set_col_width(t, [ctx.width_cm])
+    tcpr = c._tc.get_or_add_tcPr(); tcpr.append(el('w:shd', val='clear', color='auto', fill=bg))
+    cell_borders(c, bd, 24 if title else 12); cell_margins(c, 110, 110, 180, 180); tc_sort(c)
+    mark_fresh(c)
+    sub = copy.copy(ctx); sub.width_cm = ctx.width_cm - 0.8
+    if title: sub.title_mode = True
+    if b.get('ink'): sub.ink = hexcol(b['ink'] if isinstance(b['ink'], str) else (b['ink'][0] if isinstance(b['ink'], list) else None), None) or 'FFFFFF'
+    render(b['kids'], c, sub)
+    fill_cell_end(c)
+    spacer(cont)
+
+
+def spacer(cont, pt=3):
+    p = new_par(cont, None, after=0, before=0)
+    p.paragraph_format.line_spacing = Pt(pt)
+    r = p.add_run(' '); r.font.size = Pt(2)
+
+
+def do_sol(b, cont, ctx):
+    th = ctx.th
+    ans = b.get('kind') == 'ans'
+    col = 'D97706' if ans else th[1]
+    fill = 'FFF7F0' if ans else 'F3F8FF'
+    t = make_table(cont, 2, 1, ctx.width_cm)
+    set_col_width(t, [ctx.width_cm])
+    # label row
+    lc = t.cell(0, 0)
+    lc._tc.get_or_add_tcPr().append(el('w:shd', val='clear', color='auto', fill=col))
+    cell_borders(lc, col, 6); cell_margins(lc, 20, 20, 140, 140); tc_sort(lc)
+    mark_fresh(lc)
+    lp = new_par(lc, None, keep_next=True, after=0, before=0)
+    lp.paragraph_format.line_spacing = 1.0
+    add_run(lp, b.get('label') or ('وەڵام' if ans else 'شیکار'), color='FFFFFF', bold=True, size=BASE - 1.5)
+    trpr = t.rows[0]._tr.get_or_add_trPr(); trpr.append(el('w:cantSplit'))
+    # body row
+    bc = t.cell(1, 0)
+    bc._tc.get_or_add_tcPr().append(el('w:shd', val='clear', color='auto', fill=fill))
+    cell_borders(bc, col, 6); cell_margins(bc, 70, 70, 140, 140); tc_sort(bc)
+    mark_fresh(bc)
+    sub = copy.copy(ctx); sub.width_cm = ctx.width_cm - 0.6
+    render(b['kids'], bc, sub)
+    fill_cell_end(bc)
+    spacer(cont)
+
+
+def do_tbl(b, cont, ctx):
+    th = ctx.th
+    rows = b['rows']
+    ncols = max(sum(c.get('cs', 1) for c in r) for r in rows)
+    t = make_table(cont, len(rows), ncols, ctx.width_cm)
+    cw = ctx.width_cm / ncols
+    set_col_width(t, [cw] * ncols)
+    for ri, r in enumerate(rows):
+        ci = 0
+        trpr = t.rows[ri]._tr.get_or_add_trPr(); trpr.append(el('w:cantSplit'))
+        for cdef in r:
+            cs = cdef.get('cs', 1)
+            cell = t.cell(ri, ci)
+            if cs > 1:
+                cell = cell.merge(t.cell(ri, ci + cs - 1))
+            ci += cs
+            bg = hexcol((cdef.get('bg') or [None])[0], 'FFFFFF')
+            cell._tc.get_or_add_tcPr().append(el('w:shd', val='clear', color='auto', fill=bg))
+            cell_borders(cell, th[1], 6); cell_margins(cell, 50, 50, 90, 90)
+            tcpr = cell._tc.get_or_add_tcPr(); tcpr.append(el('w:vAlign', val='center'))
+            tc_sort(cell)
+            mark_fresh(cell)
+            sub = copy.copy(ctx); sub.width_cm = max(1.2, cw * cs - 0.4); sub.size = BASE - 1
+            render(cdef.get('kids', []), cell, sub)
+            fill_cell_end(cell)
+    spacer(cont)
+
+
+def optimise(bid):
+    src = f'{HERE}/pics/{bid}.png'
+    os.makedirs(f'{HERE}/pics_opt', exist_ok=True)
+    for ext in ('png', 'jpg'):
+        if os.path.exists(f'{HERE}/pics_opt/{bid}.{ext}') and os.path.getmtime(f'{HERE}/pics_opt/{bid}.{ext}') >= os.path.getmtime(src):
+            return f'{HERE}/pics_opt/{bid}.{ext}'
+    im = Image.open(src).convert('RGB')
+    cols = im.getcolors(maxcolors=20000)
+    if cols is None:                       # photograph
+        dst = f'{HERE}/pics_opt/{bid}.jpg'; im.save(dst, quality=88, optimize=True, subsampling=0)
+    else:                                  # line art: palette PNG
+        dst = f'{HERE}/pics_opt/{bid}.png'; im.quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).save(dst, optimize=True)
+    return dst
+
+
+def do_pic(bid, cont, ctx, align='c', maxw=None):
+    f0 = f'{HERE}/pics/{bid}.png'
+    if not os.path.exists(f0):
+        print('no pic', bid); return
+    f = optimise(bid)
+    im = Image.open(f0)
+    wpx, hpx = im.size
+    wcm = wpx / 2.5 * 0.75 / 72 * 2.54 * 1.0   # css px -> cm at 96dpi
+    wcm = min(wcm, (maxw or ctx.width_cm), ctx.width_cm)
+    hcm = wcm * hpx / wpx
+    maxh = 19.5
+    if hcm > maxh:
+        wcm *= maxh / hcm; hcm = maxh
+    p = new_par(cont, ctx, align='c', before=4, after=4, keep_lines=True)
+    r = p.add_run()
+    r.add_picture(f, width=Cm(wcm))
+
+
+def do_img(b, cont, ctx):
+    do_pic(b['id'], cont, ctx)
+
+
+def render(blocks, cont, ctx):
+    for b in blocks:
+        t = b['t']
+        if t == 'p': do_p(b, cont, ctx)
+        elif t == 'eq': do_eq(b, cont, ctx)
+        elif t == 'h': do_h(b, cont, ctx)
+        elif t == 'box': do_box(b, cont, ctx, title=getattr(ctx, 'is_first', False) and b is ctx.first_block)
+        elif t == 'sol': do_sol(b, cont, ctx)
+        elif t == 'tbl': do_tbl(b, cont, ctx)
+        elif t in ('svg', 'anim', 'img'): do_pic(b['id'], cont, ctx)
+        elif t == 'grp':
+            if any(k['t'] == 'box' for k in b['kids']): render(b['kids'], cont, ctx)
+            else: do_pic(b['id'], cont, ctx)
+        elif t in ('seq',): render(b['kids'], cont, ctx)
+        elif t == 'note':
+            render(b.get('kids', []), cont, ctx)
+        elif t == 'hr':
+            p = new_par(cont, None, after=2, before=2)
+            pb = el('w:pBdr'); pb.append(el('w:bottom', val='single', sz=4, space=1, color='BBBBBB')); p._p.get_or_add_pPr().append(pb)
+            p.paragraph_format.line_spacing = Pt(4)
+        else:
+            print('skip block type', t)
+
+
+# ------------------------------------------------------------------ page furniture
+def set_borders(sec, color):
+    sp = sec._sectPr
+    for e in sp.findall(qn('w:pgBorders')): sp.remove(e)
+    pb = el('w:pgBorders', offsetFrom='page')
+    for side in ('top', 'left', 'bottom', 'right'):
+        pb.append(el('w:' + side, val='single', sz=36, space=20, color=color))
+    # pgBorders must come after pgMar
+    mar = sp.find(qn('w:pgMar'))
+    mar.addnext(pb)
+
+
+def field(p, instr, **kw):
+    def run_with(child):
+        r = p.add_run()
+        rpr = r._r.get_or_add_rPr(); set_fonts(rpr)
+        if kw.get('color'): rpr.append(el('w:color', val=kw['color']))
+        rpr.insert(1, el('w:b')); rpr.append(el('w:sz', val=kw.get('sz', 26)))
+        r._r.append(child)
+    run_with(el('w:fldChar', fldCharType='begin'))
+    it = OxmlElement('w:instrText'); it.set(qn('xml:space'), 'preserve'); it.text = ' ' + instr + ' '
+    run_with(it)
+    run_with(el('w:fldChar', fldCharType='separate'))
+    tx = OxmlElement('w:t'); tx.text = '1'
+    run_with(tx)
+    run_with(el('w:fldChar', fldCharType='end'))
+
+
+def furniture(sec, sid, th, kick):
+    sec.header.is_linked_to_previous = False
+    sec.footer.is_linked_to_previous = False
+    h = sec.header
+    for p in list(h.paragraphs)[1:]: p._p.getparent().remove(p._p)
+    hp = h.paragraphs[0]
+    for r in list(hp.runs): r._r.getparent().remove(r._r)
+    ppr = hp._p.get_or_add_pPr()
+    if ppr.find(qn('w:bidi')) is None: ppr.append(el('w:bidi'))
+    shade(ppr, th[0])
+    hp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    hp.paragraph_format.space_after = Pt(0)
+    add_run(hp, f'فیزیا : {GNAME[grade]}', color='FFFFFF', bold=True, size=BASE)
+    add_run(hp, '   ||   ', color='FFCF3F', bold=True, size=BASE)
+    add_run(hp, SECNAME.get(sid, kick) if grade == '10' else kick, color='FFCF3F', bold=True, size=BASE)
+    add_run(hp, '   ||   ', color='FFCF3F', bold=True, size=BASE)
+    add_run(hp, 'ئامادەکردنی م. ڕزگار سعید', color='FFFFFF', bold=True, size=BASE - 1)
+    f = sec.footer
+    fp = f.paragraphs[0]
+    for r in list(fp.runs): r._r.getparent().remove(r._r)
+    fpr = fp._p.get_or_add_pPr()
+    if fpr.find(qn('w:bidi')) is None: fpr.append(el('w:bidi'))
+    shade(fpr, th[0])
+    fp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    fp.paragraph_format.space_before = Pt(0)
+    add_run(fp, 'ئامادەیی هەڵگوردی تێکەڵ ...... پەیمانگای (ژیوا) ...... پەیمانگای (وانیار)', color='FFFFFF', bold=True, size=BASE - 1)
+    add_run(fp, '      ', color='FFFFFF')
+    field(fp, 'PAGE', color='FFCF3F', sz=28)
+    set_borders(sec, th[1])
+
+
+def page_setup(sec):
+    sec.page_width = Mm(210); sec.page_height = Mm(297)
+    sec.top_margin = Mm(30); sec.bottom_margin = Mm(28)
+    sec.left_margin = Mm(20); sec.right_margin = Mm(20)
+    sec.header_distance = Mm(14); sec.footer_distance = Mm(12)
+
+
+PPR = 'pStyle keepNext keepLines pageBreakBefore framePr widowControl numPr suppressLineNumbers pBdr shd tabs suppressAutoHyphens kinsoku wordWrap overflowPunct topLinePunct autoSpaceDE autoSpaceDN bidi adjustRightInd snapToGrid spacing ind contextualSpacing mirrorIndents suppressOverlap jc textDirection textAlignment textboxTightWrap outlineLvl divId cnfStyle rPr sectPr pPrChange'.split()
+RPR = 'rStyle rFonts b bCs i iCs caps smallCaps strike dstrike outline shadow emboss imprint noProof snapToGrid vanish webHidden color spacing w kern position sz szCs highlight u effect bdr shd fitText vertAlign rtl cs em lang eastAsianLayout specVanish oMath'.split()
+TRPR = 'cnfStyle divId gridBefore gridAfter wBefore wAfter cantSplit trHeight tblHeader tblCellSpacing jc hidden'.split()
+
+
+def sort_children(root):
+    for tag, order in (('pPr', PPR), ('rPr', RPR), ('trPr', TRPR)):
+        for e in root.iter(qn('w:' + tag)):
+            if e.getparent() is not None and etree.QName(e.getparent()).namespace == M_NS: pass
+            kids = list(e)
+            idx = lambda k: order.index(etree.QName(k).localname) if (etree.QName(k).namespace == W_NS and etree.QName(k).localname in order) else 999
+            srt = sorted(kids, key=idx)
+            if srt != kids:
+                for k in kids: e.remove(k)
+                for k in srt: e.append(k)
+
+
+def main():
+    first = True
+    for sid in secs:
+        d = json.load(open(f'{HERE}/data/{"g11_" if grade == "11" else ""}{sid}.json'))
+        th = THEME['g11' if grade == '11' else sid]
+        blocks = d['blocks'][RFROM:RTO]
+        f0 = d['blocks'][0]
+        kick = re.sub(r'<[^>]+>', '', f0['kids'][0]['h']).strip() if f0.get('t') == 'box' else ''
+        if first:
+            sec = doc.sections[0]
+            first = False
+            # cover page: its own section without frame/header/footer
+            cov = f'{HERE}/out/cover_{grade}.png'
+            if os.path.exists(cov) and not NOCOVER:
+                sec.top_margin = sec.bottom_margin = sec.left_margin = sec.right_margin = Mm(0)
+                sec.header_distance = sec.footer_distance = Mm(0)
+                p = doc.paragraphs[0] if doc.paragraphs else doc.add_paragraph()
+                p.paragraph_format.space_after = Pt(0); p.paragraph_format.line_spacing = 1.0
+                p.add_run().add_picture(cov, width=Mm(209.5), height=Mm(296))
+                sec = doc.add_section(WD_SECTION.NEW_PAGE)
+            page_setup(sec)
+        else:
+            sec = doc.add_section(WD_SECTION.NEW_PAGE)
+            page_setup(sec)
+        furniture(sec, sid, th, kick)
+        width_cm = (210 - 40) / 10 - 0.2
+        ctx = Ctx(sid, th, width_cm)
+        ctx.newpage = False   # first lesson heading follows the part's title box on the same page
+        ctx.is_first = RFROM == 0; ctx.first_block = blocks[0]
+        render(blocks, doc, ctx)
+        print(sid, 'blocks', len(blocks))
+    sort_children(doc.element)
+    sort_children(doc.styles.element)
+    for sct in doc.sections:
+        for part in (sct.header, sct.footer):
+            sort_children(part._element)
+    cp = doc.core_properties
+    cp.title = f'فیزیا - {GNAME[grade]}'; cp.author = 'م. ڕزگار سعید'; cp.language = 'ckb'
+    doc.save(out)
+    print('saved', out)
+
+
+main()

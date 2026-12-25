@@ -607,6 +607,7 @@ function openSettings() {
         <button class="tile" data-p="stats">${icon('stats')}<b>ئامار</b><small>کێ چی خوێندووە</small></button>
         <button class="tile" data-p="content">${icon('layers')}<b>بەش و دەستکاری</b><small>زیادکردن، گەڕاندنەوە</small></button>
         <button class="tile" data-p="sync">${icon('github')}<b>Supabase و GitHub</b><small>هاوکاتکردن و پشتگیری</small></button>
+        <button class="tile" data-p="dl">${icon('download')}<b>داگرتنی PDF و Word</b><small>کتێب، بەش و بەندەکان</small></button>
         <button class="tile" data-p="sec">${icon('lock')}<b>وشەی نهێنی</b><small>گۆڕینی وشەی ئەدمین</small></button>
       </div>
       ${current === 'reader' ? `<button class="btn soft edt" style="width:100%;margin-top:8px">${icon('edit')} ${document.body.classList.contains('editing') ? 'داخستنی دۆخی دەستکاری' : 'دۆخی دەستکاری لەم بەشە'}</button>` : ''}

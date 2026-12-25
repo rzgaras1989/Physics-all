@@ -584,7 +584,7 @@ export function mountAnim(el, b, ctx) {
   if (b.sc) b = { ...b, k: sceneKey(b) };                  // a figure made from data (ray diagrams): its drawing is registered under the id of the block
   const A = ANIMS[b.k];
   if (!A) return;
-  const S = 2;                                             // canvas pixels per unit: sharp on a phone screen
+  const S = (ctx.still && ctx.scale) || 2;                 // canvas pixels per unit: sharp on a phone screen (more for print)
   const cv = document.createElement('canvas');
   cv.width = A.W * S; cv.height = A.H * S;
   const g = cv.getContext('2d');
