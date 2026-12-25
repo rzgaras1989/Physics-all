@@ -1,5 +1,6 @@
 // Renders structured content blocks into DOM for the reader.
 import { icon } from './icons.js';
+import { mountAnim } from './anim.js';
 
 const pair = (p, a, b) => p ? `${a}:${p[0]};${b}:${p[1]};` : '';
 
@@ -232,6 +233,15 @@ function kidsInto(el, kids, ctx) {
   return el;
 }
 
+// a small tag on a picture that exists in two versions (the original picture and the redrawn SVG)
+function verChip(el, ver) {
+  el.classList.add(ver === 'old' ? 'vold' : 'vnew');
+  const c = document.createElement('span');
+  c.className = 'vchip';
+  c.textContent = ver === 'old' ? 'وێنەی کۆن' : 'وێنەی نوێ (SVG)';
+  el.appendChild(c);
+}
+
 export function renderBlock(b, ctx) {
   let el;
   switch (b.t) {
@@ -273,6 +283,14 @@ export function renderBlock(b, ctx) {
       el.appendChild(img);
       if (b.cap) { const fc = document.createElement('figcaption'); fc.innerHTML = b.cap; el.appendChild(fc); }
       ctx.loadImage?.(img, b.m);
+      if (b.ver) verChip(el, b.ver);
+      break;
+    }
+    case 'anim': {
+      el = document.createElement('figure');
+      el.className = 'b-img b-anim';
+      el.style.setProperty('--w', (b.w || 300) + 'px');
+      mountAnim(el, b, ctx);
       break;
     }
     case 'svg': {
@@ -280,6 +298,7 @@ export function renderBlock(b, ctx) {
       el.className = 'b-img b-svg' + (b.f ? ' flt' : '');
       el.style.setProperty('--w', (b.w || 520) + 'px');
       el.innerHTML = b.h;
+      if (b.ver) verChip(el, b.ver);
       break;
     }
     case 'box': {

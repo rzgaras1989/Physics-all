@@ -5,6 +5,7 @@ import { $, $$, h, esc, toast, confirmBox } from './ui.js';
 import { generate, MAX_PAGES } from './shikar-gen.js';
 import { settings } from './store.js';
 import { getFont, setFont, fontChips, BOARD } from './shikar-fonts.js';
+import { drawAnim } from './anim.js';
 
 const VW = 1080, VH = 1920;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -417,9 +418,9 @@ function mountPlayer(host, P, title, onClose, onFont) {
 
   // ---------- drawing
   // piece i of the sheet as the camera v sees it (the ruled lines run on from piece to piece)
-  function drawPage(i, tp, v) {
-    const p = pg[i], W = p.w, H = p.h, z = v.z;
-    ctx.setTransform(z, 0, 0, z, -v.x * z, (G[i] - v.y) * z);
+  // the ruled paper of piece i (the whole piece, or only what is inside the current clip)
+  function paper(i, p) {
+    const W = p.w, H = p.h;
     const y0 = i > 0 ? 0 : -128;                          // the first piece has some margin above its top line
     ctx.fillStyle = BOARD.bg;
     ctx.fillRect(0, y0, W, H - y0 + (i < NP - 1 ? 1 : 0));
@@ -428,6 +429,39 @@ function mountPlayer(host, P, title, onClose, onFont) {
     for (let y = ph - 64 * 3; y < H; y += 64) if (y >= y0) ctx.fillRect(0, y - 1, W, 2);
     ctx.fillStyle = BOARD.mg;
     ctx.fillRect(W - 19, y0, 2, H - y0);
+  }
+  // live drawings: once the pen has finished one it is repainted every frame (moving while it is "on")
+  const anims = new Map();                                // 'page:index' -> { on, tm }
+  const animOf = (i, k) => { const key = i + ':' + k; let a = anims.get(key); if (!a) { a = { on: false, tm: 0 }; anims.set(key, a); } return a; };
+  const animLive = (i, a) => tpOf(i) >= a.t1 - 1e-3;
+  function drawAnims(i, p) {
+    (p.anims || []).forEach((a, k) => {
+      if (!animLive(i, a)) return;
+      const st = animOf(i, k), [x0, y0, x1, y1] = a.r;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
+      paper(i, p);
+      drawAnim(a.k, ctx, x0, y0, x1 - x0, y1 - y0, st.tm, { ink: '#1c1e2c', paper: '#fff' });
+      ctx.restore();
+    });
+  }
+  const anyLive = () => { for (const [key, st] of anims) { if (!st.on) continue; const [i, k] = key.split(':').map(Number); const a = pg[i]?.anims?.[k]; if (a && animLive(i, a)) return true; } return false; };
+  // a tap on a finished live drawing starts / stops it
+  function tapAnim(pp) {
+    for (let i = 0; i < NP; i++) {
+      const L = pg[i].anims || [];
+      for (let k = 0; k < L.length; k++) {
+        const a = L[k], [x0, y0, x1, y1] = a.r;
+        if (!animLive(i, a)) continue;
+        if (pp.x >= x0 && pp.x <= x1 && pp.y >= G[i] + y0 && pp.y <= G[i] + y1) { const st = animOf(i, k); st.on = !st.on; dirty = true; return true; }
+      }
+    }
+    return false;
+  }
+  function drawPage(i, tp, v) {
+    const p = pg[i], W = p.w, H = p.h, z = v.z;
+    ctx.setTransform(z, 0, 0, z, -v.x * z, (G[i] - v.y) * z);
+    paper(i, p);
     for (const m of p.marks) {
       const k = clamp((tp - m.s) / (m.e - m.s), 0, 1);
       if (k <= 0) continue;
@@ -441,6 +475,7 @@ function mountPlayer(host, P, title, onClose, onFont) {
     const r = rev(i);
     r.update(tp);
     ctx.drawImage(r.cv, 0, 0);
+    drawAnims(i, p);
   }
   function drawSheet(v) {
     const vh = VH / v.z;
@@ -470,7 +505,7 @@ function mountPlayer(host, P, title, onClose, onFont) {
   // ---------- main loop
   let last = performance.now(), sbTimer = 0;
   const mmss = (x) => { const s = Math.max(0, Math.round(x)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
-  wrap._sk = { off, D, TURN, G, TOT, SP, pauseMode: () => pauseMode, setPause: (m) => { pauseMode = m; }, holding: () => holding, zoom: (z) => { view.z = clamp(z, minZ(), 4); follow = false; cam = null; clampView(); dirty = true; return view.z; }, look: (y) => { follow = false; cam = null; view.y = y; clampView(); dirty = true; return view.y; }, pageH: () => pg.map((p) => p.h), phases: () => pg.map((p) => p.phase), pages: NP, view: () => ({ ...view }), speed: (v) => setSpeed(v), speedLabel: () => q('.spv').textContent, time: () => t, playing: () => playing, tap: () => tapToggle(), seek: (x) => jump(x), pen: () => penPos(), strokes: () => SB.map((a) => a.map((k) => k.pts.map((p) => ({ x: p.x, y: p.y })))), tool: () => tool, setTool: (k) => setTool(k) };   // for tests
+  wrap._sk = { anims: () => pg.map((p, i) => (p.anims || []).map((a, k) => ({ r: a.r, t1: a.t1, G: G[i], on: !!anims.get(i + ':' + k)?.on, tm: anims.get(i + ':' + k)?.tm || 0 }))), tapAt: (x, y) => tapAnim({ x, y }), off, D, TURN, G, TOT, SP, pauseMode: () => pauseMode, setPause: (m) => { pauseMode = m; }, holding: () => holding, zoom: (z) => { view.z = clamp(z, minZ(), 4); follow = false; cam = null; clampView(); dirty = true; return view.z; }, look: (y) => { follow = false; cam = null; view.y = y; clampView(); dirty = true; return view.y; }, pageH: () => pg.map((p) => p.h), phases: () => pg.map((p) => p.phase), pages: NP, view: () => ({ ...view }), speed: (v) => setSpeed(v), speedLabel: () => q('.spv').textContent, time: () => t, playing: () => playing, tap: () => tapToggle(), seek: (x) => jump(x), pen: () => penPos(), strokes: () => SB.map((a) => a.map((k) => k.pts.map((p) => ({ x: p.x, y: p.y })))), tool: () => tool, setTool: (k) => setTool(k) };   // for tests
   const seekEl = q('.seek'), tmA = q('.tm-a');
   let seeking = false;
   q('.tm-b').textContent = mmss(D);
@@ -498,13 +533,16 @@ function mountPlayer(host, P, title, onClose, onFont) {
     }
     cur = loc(t).i;
     const moved = moveCamera(dt);
-    if (dirty || run || moved || rec) { draw(); dirty = false; }
+    let live = false;
+    for (const [key, st] of anims) if (st.on) { const [ai, ak] = key.split(':').map(Number); const a = pg[ai]?.anims?.[ak]; if (a && animLive(ai, a)) { st.tm += dt; live = true; } }
+    if (dirty || run || moved || rec || live) { draw(); dirty = false; }
     updateBadge();
     raf = requestAnimationFrame(loop);
   }
 
   // ---------- controls
   function jump(v) {
+    if (v < t - 1e-6) anims.forEach((st) => { st.on = false; st.tm = 0; });      // going back: the drawings start again from rest
     t = clamp(v, 0, D); follow = true; dirty = true; cam = null; snapCam = true; hold(false);
     view.z = clamp(view.z, minZ(), 4);
     syncTime();
@@ -663,7 +701,7 @@ function mountPlayer(host, P, title, onClose, onFont) {
   const lift = (e) => {
     if (!pts.delete(e.pointerId) || pts.size || !gesture) return;
     holdStop();
-    if (e.type === 'pointerup' && tool === 'hand' && !gesture.pinch && !gesture.moved && performance.now() - gesture.at < 350) tapToggle();
+    if (e.type === 'pointerup' && tool === 'hand' && !gesture.pinch && !gesture.moved && performance.now() - gesture.at < 350) { if (!tapAnim(toPage(gesture.last))) tapToggle(); }
     gesture = null; fingerPen = null; dirty = true;
   };
   cv.addEventListener('pointerup', lift);

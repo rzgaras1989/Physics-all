@@ -421,6 +421,16 @@ def build(name, orig):
     if name == 's6-13': return lens_table(idg)
     return None
 
+PHOTOS = {'s2-06': 's2-06u'}
+_TW = None
+def _twins():
+    """hand-drawn SVG versions that are shown next to the original picture (old kept, new added)"""
+    global _TW
+    if _TW is None:
+        import svg_s2
+        _TW = dict(svg_s2.FIGS)
+    return _TW
+
 def apply(blocks):
     """returns (new_blocks, replaced_names)"""
     done = []
@@ -430,6 +440,22 @@ def apply(blocks):
             if b.get('t') == 'diagram' and b['id'] in BY_ID:
                 r = BY_ID[b['id']](IdGen(b['id']))[0]; r['id'] = b['id']
                 done.append(b['id']); out.append(r); continue
+            if b.get('t') == 'img' and b['m'] in PHOTOS:        # a photo: only the quality is raised (3x Lanczos, light denoise, sharpening)
+                old = dict(b); old['ver'] = 'old'
+                new = dict(b); new.update({'id': b['id'] + 'n', 'm': PHOTOS[b['m']], 'ver': 'new'})
+                done.append(b['m'] + '+hq')
+                out.extend([old, new]); continue
+            if b.get('t') == 'img' and b['m'] in _twins():
+                fn = _twins()[b['m']]
+                svg_s, fw = fn()
+                old = dict(b); old['ver'] = 'old'
+                new = {'id': b['id'] + 'n', 't': 'svg', 'h': svg_s, 'w': max(b.get('w') or 0, fw), 'ver': 'new'}
+                done.append(b['m'] + '+svg')
+                out.extend([old, new])
+                if b['m'] == 's2-20':                      # a test: the spring that moves when it is touched
+                    out.append({'id': b['id'] + 'a', 't': 'anim', 'k': 'spring', 'w': 260,
+                                'cap': '<b>ئەنیمەیشنی تاقیکاری:</b> دوو سپرینگی دوایەک و کێشێک. دەست لێبدە دەست بە جووڵە دەکات، دووبارە دەست لێبدە دەوەستێت.'})
+                continue
             if b.get('t') == 'img':
                 rep = build(b['m'], b)
                 if rep is not None:

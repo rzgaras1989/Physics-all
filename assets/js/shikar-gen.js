@@ -64,6 +64,7 @@ html,body{margin:0;background:transparent}
 .bp .b-box:not(.has-bd){border-color:#9aa3b2}
 .bp .note-box .note-tag{display:none}
 .bp .b-img{margin:10px 0;text-align:center}
+.bp .vchip,.bp .vold{display:none!important}
 .bp .b-img img,.bp .b-img svg{display:inline-block;max-width:100%;height:auto}
 .bp .b-img img{max-height:1500px;object-fit:contain}
 .bp .b-img figcaption{font-size:28px;line-height:44px}
@@ -112,7 +113,7 @@ export function flatten(blocks) {
       if (kids.length && kids[0].t === 'p' && !startsWithGiven(kids[0])) kids[0] = { ...kids[0], h: `<span class="lab">${label}</span> ` + kids[0].h };
       else out.push({ id: (b.id || 'sol') + '-l', t: 'p', h: `<span class="lab">${label}</span>` });
       out.push(...kids);
-    } else if (b.t === 'hr') continue;
+    } else if (b.t === 'hr' || b.ver === 'old') continue;
     else out.push(b);
   }
   return out;
@@ -152,7 +153,7 @@ async function openSession(blocks, fk, onStage) {
     onStage('layout');
     await tick();
     const flat = flatten(blocks);
-    const imgCtx = { loadImage: () => {} };
+    const imgCtx = { loadImage: () => {}, still: true };
     for (const b of flat) {
       const el = renderBlock(b, imgCtx);
       if (!el) continue;
@@ -302,10 +303,10 @@ async function pageOf(S, kids, [a, b], { first, last, want }) {
     if (n.nodeType === 3) { words(n); return; }
     if (n.nodeType !== 1) return;
     const t = n.localName;
-    if (n.classList.contains('pr')) return;
+    if (n.classList.contains('pr') || n.classList.contains('vold') || n.classList.contains('vchip')) return;
     if (t === 'math') { walkMath(n); return; }
     if (t === 'svg') { push({ k: 'draw', r: R(n.getBoundingClientRect()) }); return; }
-    if (t === 'img') { push({ k: 'pic', r: R(n.getBoundingClientRect()), step: true }); return; }
+    if (t === 'img') { push({ k: 'pic', r: R(n.getBoundingClientRect()), step: true, ...(n.dataset.anim ? { anim: n.dataset.anim } : {}) }); return; }
     if (t === 'hr') { push({ k: 'draw', r: R(n.getBoundingClientRect()), step: true }); return; }
     if (t === 'table') push({ k: 'draw', box: true, r: R(n.getBoundingClientRect()) });
     if (n.classList.contains('b-box')) {
@@ -378,7 +379,16 @@ function compact(page, m) {
   const pos = start.slice();
   const order = new Uint32Array(n), col = new Uint32Array(n);
   for (let i = 0; i < N; i++) { const v = val[i]; if (v) { const k = pos[v]++; order[k] = i; col[k] = ink[i]; } }
-  return { w: page.W, h: page.H, phase: page.phase, dur: m.out.dur, steps: m.out.steps, stepLv: m.out.stepLv, marks: m.out.marks, toks: m.out.toks, start, order, col };
+  // live drawings (animations): where they are and when the pen has finished them (from then on they may move)
+  const anims = [];
+  for (const l of page.leaves) {
+    if (!l.anim) continue;
+    const [x0, y0, x1, y1] = l.r;
+    let v = 0;
+    for (let y = Math.max(0, y0); y < Math.min(page.H, y1); y++) for (let x = Math.max(0, x0); x < Math.min(page.W, x1); x++) { const q = val[y * page.W + x]; if (q > v) v = q; }
+    anims.push({ k: l.anim, r: l.r.slice(), t1: Math.min(m.out.dur, v / 65533 * m.out.dur + 0.02) });
+  }
+  return { w: page.W, h: page.H, anims, phase: page.phase, dur: m.out.dur, steps: m.out.steps, stepLv: m.out.stepLv, marks: m.out.marks, toks: m.out.toks, start, order, col };
 }
 
 export function runEngine(page, onProgress = () => {}) {
