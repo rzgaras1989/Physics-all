@@ -189,11 +189,34 @@ function run(inp, progress = () => {}) {
     const w = cx1[c] - cx0[c] + 1, hh = cy1[c] - cy0[c] + 1, mx = (cx0[c] + cx1[c]) / 2, my = (cy0[c] + cy1[c]) / 2;
     const line = (hh <= 7 && w >= 22) || (w <= 7 && hh >= 22);
     let t = -1;
+    const wideBar = (r) => w >= (r[2] - r[0]) * 0.6 && hh <= 8;
+    const tokVote = bestVote[c] >= 0 && bestCnt[c] >= ccount[c] * 0.5;
     if (line) {
-      t = smallest(pseudo.bar, mx, my, (r) => w >= (r[2] - r[0]) * 0.6 && hh <= 8);
-      if (t < 0) t = smallest(pseudo.draw, mx, my);
+      t = smallest(pseudo.bar, mx, my, wideBar);
+      if (t < 0) {
+        // a long dash is a line of a drawing only when it belongs to it: a radical's overline, a frame, a table rule.
+        // A minus / equals sign that sits inside a boxed callout is written together with its own symbol.
+        const dr = smallest(pseudo.draw, mx, my);
+        if (dr >= 0) {
+          const r = leaves[dr].r;
+          const spans = w >= (r[2] - r[0]) * 0.5 || hh >= (r[3] - r[1]) * 0.5;
+          if (!tokVote || (leaves[dr].math && spans)) t = dr;
+        }
+      }
     }
-    if (t < 0 && bestVote[c] >= 0 && bestCnt[c] >= ccount[c] * 0.5) t = bestVote[c];
+    if (t < 0 && tokVote) t = bestVote[c];
+    // a short fraction bar (d/2) lies between its numerator and denominator, inside no word: it is the bar's own ink
+    if (t < 0 && hh <= 8) t = smallest(pseudo.bar, mx, my, wideBar);
+    // a dot / mark a hair outside the word's box (the dots under Kurdish letters, a full stop) belongs to the nearest word,
+    // not to the frame or table around it - otherwise it would appear before the text
+    if (t < 0 && w <= 14 && hh <= 14 && ccount[c] < 90) {
+      const dr = smallest(pseudo.draw, mx, my);
+      if (dr < 0 || leaves[dr].box) {
+        let b = -1, bd = 8;
+        for (const i of toks) { const d = dist(leaves[i].r, cx0[c], cy0[c], cx1[c], cy1[c]); if (d < bd) { bd = d; b = i; } }
+        if (b >= 0) t = b;
+      }
+    }
     if (t < 0) t = smallest(pseudo.draw, mx, my);
     if (t < 0) t = smallest(pseudo.bar, mx, my);
     if (t < 0 && bestVote[c] >= 0) t = bestVote[c];
@@ -337,6 +360,7 @@ function run(inp, progress = () => {}) {
   const steps = new Set();
   const marks = [], penToks = [];
   const secs = (u) => u / RATE;
+  const MAX_DRAW = 3;                           // a frame, table, figure or picture is never drawn for longer than 3 seconds
   for (let li = 0; li < all.length; li++) {
     const lf = all[li];
     if (lf.k === 'mark') {
@@ -349,7 +373,7 @@ function run(inp, progress = () => {}) {
     const first = [d.path[0], d.path[1]];
     const gap = prev ? Math.min(90, Math.hypot(first[0] - prev[0], first[1] - prev[1]) * 0.12) : 0;
     t += secs(gap);
-    const s = t, w = d.pic ? d.len : d.len + 22;
+    const s = t, w = Math.min(d.pic ? d.len : d.len + 22, lf.k === 'draw' || lf.k === 'pic' ? MAX_DRAW * RATE : Infinity);
     t += secs(w);
     tl.push({ li, s, e: t });
     d.s = s; d.e = t;
@@ -381,6 +405,7 @@ function run(inp, progress = () => {}) {
     val[p] = Math.max(1, Math.min(65534, Math.round(abs / D * 65533) + 1));
   }
   progress(1);
+  if (inp.debug) return { val, dbg: { nc, cx0, cy0, cx1, cy1, ccount, compLeaf: Array.from(compLeaf), leaves: all, s: Array.from(sOf), e: Array.from(eOf) }, toks: penToks, steps: [], marks, dur: +D.toFixed(3) };
   return { val, toks: penToks, steps: [...steps].sort((a, b) => a - b), marks, dur: +D.toFixed(3) };
 }
 

@@ -302,11 +302,11 @@ async function pageOf(S, kids, [a, b]) {
     if (t === 'svg') { push({ k: 'draw', r: R(n.getBoundingClientRect()) }); return; }
     if (t === 'img') { push({ k: 'pic', r: R(n.getBoundingClientRect()), step: true }); return; }
     if (t === 'hr') { push({ k: 'draw', r: R(n.getBoundingClientRect()), step: true }); return; }
-    if (t === 'table') push({ k: 'draw', r: R(n.getBoundingClientRect()) });
+    if (t === 'table') push({ k: 'draw', box: true, r: R(n.getBoundingClientRect()) });
     if (n.classList.contains('b-box')) {
       const c = markOf(n, '--bgl');
       if (c) push({ k: 'mark', r: R(n.getBoundingClientRect()), c, bands: 3 });
-      push({ k: 'draw', r: R(n.getBoundingClientRect()) });
+      push({ k: 'draw', box: true, r: R(n.getBoundingClientRect()) });
     } else if (n.classList.contains('has-bg')) {
       const c = markOf(n, '--bgl');
       if (c) for (const r of n.getClientRects()) push({ k: 'mark', r: R(r), c, bands: r.height > 50 ? 2 : 1 });
