@@ -5,6 +5,7 @@ import sc_more as M
 import sc_more2 as M2
 import sc_more3 as M3
 import sc_more4 as M4
+import sc_more5 as M5
 
 LAB = 'دۆخی'
 CASES = [
@@ -26,7 +27,7 @@ def _p(idg, h):
 
 
 def figcap(idg, no, text):
-    return {'id': idg(), 't': 'p', 'h': f'<b class="tnum">وێنەی {no}</b><br>{text}', 'a': 'c'}
+    return {'id': idg(), 't': 'p', 'h': f'<b class="tnum">وێنەی <bdi dir="ltr">{no}</bdi></b>' + (f'<br>{text}' if text else ''), 'a': 'c'}
 
 
 def _grp(idg, kids):
@@ -95,6 +96,43 @@ def build(name, idg, orig):
         pa = {'id': idg(), 't': 'p', 'h': '<b>(أ)</b>', 'a': 'c'}
         pb = {'id': idg(), 't': 'p', 'h': '<b>(ب)</b>', 'a': 'c'}
         return [_grp(idg, [{'id': idg(), 't': 'seq', 'kids': [_a(idg, M3.drop_fig(), 360), pb]}, {'id': idg(), 't': 'seq', 'kids': [_a(idg, M3.rainbow_fig(), 520), pa]}])]
+    if name == 's4-19':
+        import patches as PT
+        mm = lambda x: f'<math>{x}</math>'
+        fr = '<mfrac><mn>1</mn><mn>2</mn></mfrac>'
+        opts = {'أ': PT.M('m g'), 'ب': mm(fr + '<mi>m</mi><msup><mi>v</mi><mn>2</mn></msup>'), 'ج': PT.M('m g h'),
+                'د': PT.M('F d'), 'هـ': PT.M('P Δ V'), 'و': PT.M('V Δ T')}
+        cell = lambda k: f'<b>{k}.</b>&nbsp;&nbsp;{opts[k]}'
+        return [PT.table(idg, [[cell('أ'), cell('د')], [cell('ب'), cell('هـ')], [cell('ج'), cell('و')]], head_rows=0)]
+    if name == 's4-01':
+        return [_grp(idg, [_a(idg, M5.particles_fig(True), 440), _a(idg, M5.particles_fig(False), 440)]),
+                figcap(idg, '2-4', 'وزە بە شێوەی گەرمی لە گەردەوزە بەرزەکانەوە بۆ گەردەوزە نزمەکان دەگوێزرێتەوە.')]
+    if name == 's4-02':
+        return [_a(idg, M5.can_water_fig(), 440),
+                figcap(idg, '3-4', 'لە باری هاوسەنگی گەرمی دا بەرئەنجامی ئالۆگۆڕی وزە لە نێوان دوو تەندا یەکسانە بە سفر.')]
+    if name == 's4-04': return [_a(idg, M5.joule_fig(), 340)]
+    if name == 's4-06':
+        return [_a(idg, M5.calorimeter_fig(), 440),
+                figcap(idg, '6-4', 'کالۆری میتەر گەرموکە پێوێکی سادەیە بۆ پێوانی فراوانی گەرمی تایبەتی ماددەیەک.')]
+    if name == 's4-07':
+        return [_p(idg, 'ئەگەر پارچەیەکی بچووک لە سەهۆڵ کە لە پلەی گەرمی <bdi dir="ltr">−25 °C</bdi> دابێت بخرێتە ناو تاوەیەکەوە و لەسەر ئاگر دابنرێت، ئەوا پلەی گەرمی سەهۆڵەکە بەرز دەبێتەوە، لە <bdi dir="ltr">0 °C</bdi> دا دەست دەکات بە شل بوونەوە. بە زانینی بارستایی سەهۆڵەکە و فراوانی گەرمی تایبەتییەکەی دەتوانین بڕی ئەو وزەیە بپێوین کە سەهۆڵەکە لە ئاگرەکەی وەرگرتووە،')]
+    if name == 's4-08': return [_a(idg, M5.heat_fig('water'), 620)]
+    if name == 's4-09':
+        return [_a(idg, M5.levels_fig('melt'), 680),
+                figcap(idg, '9-4', 'ماتە گەرمی شلبوونەوە دەکاتە جیاوازی نێوان وزەی پێویست بۆ شکاندنی بەندەکانی دۆخی ڕەقی و وزەی بەرهەمهاتوو لە کاتی بەستنەوەی بەندەکانی شلەکەدا.')]
+    if name == 's4-10':
+        return [_a(idg, M5.levels_fig('vap'), 680),
+                figcap(idg, '10-4', 'ماتە گەرمی بە هەڵمبوون بەشی زۆری ئەو وزە پێویستەیە بۆ جیاکردنەوەی گەردەکان لە دۆخی شلیدا.')]
+    if name == 's4-11': return [_a(idg, M5.stairs_fig(), 640)]
+    if name == 's4-12': return [_a(idg, M5.heat_fig('g12'), 600), figcap(idg, '11-4', '')]
+    if name == 's4-15':
+        return [_a(idg, M5.balloon_iso_fig(), 400),
+                figcap(idg, '16-4', 'دەتوانین بەنزیکەیی کرداری ئایزۆثیرمی جێبەجێ بکەین (لە پلەیەکی گەرمی نەگۆڕدا) ئەگەر وزە لە سیستمێك وەربگرێت بە شێوەی ئیش و جێگەکەشی بەهەمان بڕ لە گەرمی پڕ بکرێتەوە.')]
+    if name == 's4-16':
+        return [_a(idg, M5.bottle_balloon_fig(), 330),
+                figcap(idg, '18-4', 'لەگەڵ کشانی خێرایی گازی ناو بوتڵەکەدا وزەی ناوەکی نزمدەبێتەوە ئەم وزەیەش بە شێوەی ئیشی بەڕێکراو دەچێت بۆ هەوای دەرەوەی بوتڵەکە.')]
+    if name == 's4-17': return [_a(idg, M5.block_wall_fig(), 600), figcap(idg, '24-4', '')]
+    if name == 's4-18': return [_a(idg, M5.heat_fig('g18'), 600), figcap(idg, '25-4', '')]
     if name == 's7-02': return [_a(idg, M4.rgb_fig(), 400)]
     if name == 's7-03': return [_a(idg, M4.cmy_fig(), 400)]
     if name == 's7-05': return [_a(idg, M4.two_polaroids_fig(), 620)]

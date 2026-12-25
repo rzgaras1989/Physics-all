@@ -246,8 +246,107 @@ function wfronts(g, o, it, p, t) {                             // a family of tr
   }
   g.restore();
 }
+
+// ---- particles that jitter about their places (the hotter, the wider) ----
+const PCACHE = new WeakMap();
+function parts(g, o, it, p, t) {
+  const [x0, y0, x1, y1] = it.box;
+  let P = PCACHE.get(it);
+  if (!P) {
+    const n = it.n, w = x1 - x0, h = y1 - y0;
+    const cols = Math.max(1, Math.round(Math.sqrt(n * w / h))), rows = Math.ceil(n / cols), cw = w / cols, ch = h / rows;
+    let sd = it.seed || 7; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+    P = [];
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      if (P.length >= n) break;
+      P.push([x0 + (c + .5 + (rnd() - .5) * .45) * cw, y0 + (r + .5 + (rnd() - .5) * .45) * ch, rnd() * TAU, rnd() * TAU, .75 + rnd() * .5, .75 + rnd() * .5]);
+    }
+    PCACHE.set(it, P);
+  }
+  g.save(); g.globalAlpha = p;
+  if (it.el) { g.beginPath(); g.ellipse(it.el[0], it.el[1], it.el[2], it.el[3], 0, 0, TAU); g.clip(); }
+  const A = it.A || 2, fr = it.fr || 1.4, r = it.r || 6, c = col(o, it.f || 'ink'), ec = it.c ? col(o, it.c) : null;
+  for (const q of P) {
+    const x = q[0] + A * Math.sin(TAU * fr * q[4] * t + q[2]), y = q[1] + A * Math.cos(TAU * fr * q[5] * t + q[3]);
+    g.beginPath(); g.arc(x, y, r, 0, TAU); g.fillStyle = c; g.fill();
+    if (ec) { g.strokeStyle = ec; g.lineWidth = 1.2 * LK; g.stroke(); }
+  }
+  g.restore();
+}
+// ---- packets of energy travelling along a line ----
+function flow(g, o, it, p, t) {
+  const n = it.n || 4, T = it.T || 2.4, r = it.r || 5, c = col(o, it.c || 'ink');
+  g.save(); g.fillStyle = c;
+  for (let i = 0; i < n; i++) {
+    const u = (((t / T) + i / n) % 1 + 1) % 1, a = Math.pow(Math.sin(Math.PI * u), .7) * p;
+    const x = it.x1 + (it.x2 - it.x1) * u, y = it.y1 + (it.y2 - it.y1) * u;
+    g.globalAlpha = a; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+  }
+  g.restore();
+}
+// ---- the apparatus of Joule: falling weights turn the paddles in the water ----
+function joule(g, o, it, p, t) {
+  const T = it.T || 7, u = (((t / T) % 1) + 1) % 1, s = Math.min(1, u / .82), fall = 96 * s;
+  const th = TAU * 3.2 * s, ink = col(o, 'ink');
+  g.save(); g.globalAlpha = p; g.translate(it.x, it.y); const k = it.s || 1; g.scale(k, k);
+  const rope = (x1, y1, x2, y2) => { g.strokeStyle = '#5a4634'; g.lineWidth = 2.6; g.lineCap = 'round'; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); };
+  // the vessel
+  const cx = 150, topY = 138, botY = 332, rx = 82, ry = 17;
+  const wr = Math.round(108 + 70 * s), wg = Math.round(196 - 10 * s), wb = Math.round(239 - 50 * s);
+  g.fillStyle = `rgba(${wr},${wg},${wb},.92)`;
+  g.beginPath(); g.moveTo(cx - rx, topY + 16); g.lineTo(cx - rx, botY); g.ellipse(cx, botY, rx, ry, 0, Math.PI, 0, true); g.lineTo(cx + rx, topY + 16); g.ellipse(cx, topY + 16, rx, ry, 0, 0, Math.PI, true); g.closePath(); g.fill();
+  // the axle and the paddles
+  g.strokeStyle = '#7a4a2a'; g.lineWidth = 7; g.lineCap = 'butt'; g.beginPath(); g.moveTo(cx, 78); g.lineTo(cx, botY - 6); g.stroke();
+  for (const [vy, ph] of [[214, 0], [278, Math.PI / 2]]) {
+    const c = Math.cos(th + ph), sg = Math.sin(th + ph), L = 64 * Math.abs(c) + 3;
+    g.fillStyle = sg > 0 ? '#6e3d1f' : '#8e5a33'; g.strokeStyle = '#4a2812'; g.lineWidth = 1.6;
+    g.beginPath(); g.moveTo(cx - L, vy + 20); g.lineTo(cx + L, vy - 20); g.lineTo(cx + L, vy - 2); g.lineTo(cx - L, vy + 38); g.closePath(); g.fill(); g.stroke();
+  }
+  g.fillStyle = 'rgba(255,255,255,.2)'; g.beginPath(); g.ellipse(cx, topY + 16, rx, ry, 0, 0, TAU); g.fill();
+  g.strokeStyle = '#2f7fae'; g.lineWidth = 3.4; g.beginPath(); g.ellipse(cx, topY, rx + 6, ry + 2, 0, 0, TAU); g.stroke();
+  g.beginPath(); g.moveTo(cx - rx - 6, topY); g.lineTo(cx - rx - 6, botY); g.ellipse(cx, botY, rx + 6, ry + 2, 0, Math.PI, 0, true); g.lineTo(cx + rx + 6, topY); g.stroke();
+  // the thermometer
+  g.fillStyle = '#f4f6f8'; g.strokeStyle = '#8895a0'; g.lineWidth = 1.6; g.fillRect(cx - 52, topY - 6, 8, 96); g.strokeRect(cx - 52, topY - 6, 8, 96);
+  g.fillStyle = '#e02020'; const hm = 24 + 52 * s; g.fillRect(cx - 50, topY + 84 - hm, 4, hm);
+  // the drum, the pulleys and the ropes
+  const dy = 64; g.fillStyle = '#3d8fc0'; g.beginPath(); g.ellipse(cx, dy + 12, 32, 9, 0, 0, TAU); g.fill();
+  g.fillStyle = '#4aa3d6'; g.fillRect(cx - 32, dy - 4, 64, 16); g.fillStyle = '#7bc4ee'; g.beginPath(); g.ellipse(cx, dy - 4, 32, 9, 0, 0, TAU); g.fill();
+  g.strokeStyle = '#3a2a1c'; g.lineWidth = 3; g.beginPath(); g.moveTo(cx - 32, dy + 4); g.lineTo(cx + 32, dy + 4); g.stroke();
+  for (const px of [44, 256]) { g.fillStyle = '#3d8fc0'; g.beginPath(); g.arc(px, 40, 19, 0, TAU); g.fill(); g.fillStyle = '#9fd6f4'; g.beginPath(); g.arc(px, 40, 8, 0, TAU); g.fill(); }
+  rope(cx - 32, dy + 4, 44, 22); rope(cx + 32, dy + 4, 256, 22);
+  for (const wx of [25, 275]) {
+    rope(wx, 40, wx, 168 + fall);
+    const gx = wx - 22, gy = 168 + fall;
+    g.fillStyle = '#c5ccd2'; g.fillRect(gx, gy, 44, 62); g.fillStyle = '#e6eaed'; g.beginPath(); g.ellipse(wx, gy, 22, 6, 0, 0, TAU); g.fill();
+    g.fillStyle = 'rgba(0,0,0,.14)'; g.fillRect(wx + 6, gy, 16, 62); g.strokeStyle = '#6a737a'; g.lineWidth = 1.6; g.strokeRect(gx, gy, 44, 62);
+    g.strokeStyle = ink; g.lineWidth = 2.4; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(wx + 36, 168); g.lineTo(wx + 36, 168 + fall); g.stroke(); g.setLineDash([]);
+  }
+  // the turning arrow at the top
+  g.strokeStyle = '#d11524'; g.fillStyle = '#d11524'; g.lineWidth = 3; g.beginPath(); g.ellipse(cx, 36, 40, 10, 0, Math.PI * .1 + th % TAU, Math.PI * 1.55 + th % TAU); g.stroke();
+  g.restore();
+}
+
 function drawItem(g, o, it, p, t) {
+  const m = it.mv;
+  if (!m) return drawItem0(g, o, it, p, t);
+  const T = m.T || 4; let u = (t / T + (m.ph || 0)) % 1; if (u < 0) u += 1;
+  let s = u, fade = 1;
+  const md = m.m || 'saw';
+  if (md === 'tri') s = u < .5 ? u * 2 : 2 - 2 * u;
+  else if (md === 'sin') s = .5 - .5 * Math.cos(TAU * u);
+  else if (md === 'hold') { s = Math.min(1, u / (m.f || .8)); fade = Math.min(1, u / .05, (1 - u) / .08); }
+  else if (md === 'fade') fade = Math.min(1, u / .12, (1 - u) / .12);
+  if (m.e) s = ss(s);
+  g.save(); g.translate((m.dx || 0) * s, (m.dy || 0) * s);
+  if (m.sc) { const k = m.sc[2] + (m.sc[3] - m.sc[2]) * s; g.translate(m.sc[0], m.sc[1]); g.scale(k, k); g.translate(-m.sc[0], -m.sc[1]); }
+  if (m.sy) { const k = m.sy[1] + (m.sy[2] - m.sy[1]) * s; g.translate(0, m.sy[0]); g.scale(1, k); g.translate(0, -m.sy[0]); }
+  drawItem0(g, o, it, p * fade, t); g.restore();
+}
+function drawItem0(g, o, it, p, t) {
   switch (it.k) {
+    case 'pt': parts(g, o, it, p, t); break;
+    case 'fl': flow(g, o, it, p, t); break;
+    case 'jl': joule(g, o, it, p, t); break;
     case 'wf': wfronts(g, o, it, p, t); break;
     case 'wv': wave(g, o, it, p, t); break;
     case 'emw': emwave(g, o, it, p, t); break;

@@ -78,8 +78,12 @@ def table(idg, rows, head_rows=1):
         out.append(row)
     return {'id': idg(), 't': 'tbl', 'rows': out}
 
+def ltr_nums(s):
+    """numbers like 1-4 keep their order inside right-to-left text"""
+    return re.sub(r'\d+(?:-\d+)*', lambda m: f'<bdi dir="ltr">{m.group(0)}</bdi>', s)
+
 def caption(idg, num, title):
-    return P(idg, f'<span class="tcap"><b class="tnum">{num}</b><b>{title}</b></span>', 'c')
+    return P(idg, f'<span class="tcap"><b class="tnum">{ltr_nums(num)}</b><b>{title}</b></span>', 'c')
 
 def svg_block(idg, svg, w):
     return {'id': idg(), 't': 'svg', 'h': svg, 'w': w}
@@ -423,7 +427,7 @@ def build(name, orig):
     import sc_figs
     return sc_figs.build(name, idg, orig)
 
-PHOTOS = {n: n + 'u' for n in ('s2-06', 's1-01', 's3-01', 's3-02', 's3-04', 's3-05', 's3-06', 's3-07', 's3-10', 's3-12', 's3-17', 's3-20')}
+PHOTOS = {n: n + 'u' for n in ('s4-05', 's4-13', 's4-14', 's2-06', 's1-01', 's3-01', 's3-02', 's3-04', 's3-05', 's3-06', 's3-07', 's3-10', 's3-12', 's3-17', 's3-20')}
 ANIM_TWINS = {'s2-03': ('covalent', 480), 's2-12': ('series', 420), 's2-13': ('parallel', 400), 's2-20': ('two', 520),
               's3-04': ('boat', 420), 's3-08': ('jack', 520), 's3-15': ('flow', 480), 's3-21': ('immerse', 300), 's3-23': ('balloon', 380), 's3-24': ('buoy', 420)}   # media name -> (animation kind, width)
 _TW = None
