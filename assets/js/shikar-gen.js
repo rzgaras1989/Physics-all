@@ -59,7 +59,7 @@ html,body{margin:0;background:transparent}
 .bp .b-eq{text-align:center;margin:0}
 .bp .b-eq math{display:inline math;math-style:normal}
 .bp .b-h{margin:0;font-size:${(F.fs || 38) + 6}px;line-height:${LINE}px;font-weight:700}
-.bp .b-h .h-in{border-bottom:4px solid #2d5be3}
+.bp u{text-decoration:none}
 .bp .b-box{border:3px solid var(--bdl,#6b7280);border-radius:16px;padding:6px 18px;margin:10px 0;display:flow-root}
 .bp .b-box:not(.has-bd){border-color:#9aa3b2}
 .bp .note-box .note-tag{display:none}
