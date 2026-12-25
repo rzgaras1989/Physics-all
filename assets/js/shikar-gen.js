@@ -5,7 +5,7 @@
 //   3. per page: snap text lines to the ruled lines, collect where every word / formula part is
 //      (writing order = reading order), draw the page to a bitmap
 //   4. the worker (shikar-engine.js) works out the pen strokes and timing of every page
-import { renderBlock, fitOne, fitInline, isGivenBg } from './render.js';
+import { renderBlock, fitOne, fitTable, fitInline, isGivenBg } from './render.js';
 import { mediaUrl, BASE } from './store.js';
 import { FONT_SETS, DEFAULT_FONT } from './shikar-fonts.js';
 
@@ -193,7 +193,7 @@ async function openSession(blocks, fk, onStage) {
       p.insertBefore(pr, p.firstChild);
     }
     // tables, formulas and paragraphs with long formulas always fit the page
-    for (const b of root.querySelectorAll('.b-tw')) { const t = b.firstElementChild; if (t) fitOne(b, t, 0.62); }
+    for (const b of root.querySelectorAll('.b-tw')) { const t = b.firstElementChild; if (t) fitTable(b, t, 0.62); }
     for (const b of root.querySelectorAll('.b-eq')) fitOne(b, b, 0.62);
     for (const b of root.querySelectorAll('.b-p')) if (b.querySelector('math')) fitInline(b, 0.62);
     return { fr, d, root, CSS, count: flat.length, close: () => fr.remove() };
@@ -204,11 +204,11 @@ async function openSession(blocks, fk, onStage) {
 }
 
 // text lines of the visible blocks sit on the ruled lines
-function snap(S, kids) {
+function snap(S, kids, want) {
   const { root } = S;
   for (const el of kids) el.style.marginTop = '';
   const top = () => root.getBoundingClientRect().top;
-  let phase = null;
+  let phase = want == null ? null : want;               // `want`: the ruled lines of this page must run on from the page before
   for (const el of kids) {
     const pr = el.querySelector('.pr');
     if (!pr) continue;
@@ -219,6 +219,7 @@ function snap(S, kids) {
   }
   return phase === null ? 46 : phase;
 }
+// the whole board is one long sheet: the ruled lines of piece i continue those of piece i-1
 
 // pages: lists of child indexes [a, b)
 function paginate(S) {
@@ -226,7 +227,7 @@ function paginate(S) {
   const kids = [...root.children];
   const n = kids.length;
   if (!n) return { kids, plan: [] };
-  snap(S, kids);
+  const phase0 = snap(S, kids);
   const rt = root.getBoundingClientRect();
   const tops = kids.map((k) => k.getBoundingClientRect().top - rt.top);
   const bottom = rt.height - 40;
@@ -248,17 +249,20 @@ function paginate(S) {
     plan.push([a, b]);
     a = b;
   }
-  return { kids, plan };
+  return { kids, plan, phase0 };
 }
 
 // ---------------------------------------------------------------- one page
-async function pageOf(S, kids, [a, b]) {
+async function pageOf(S, kids, [a, b], { first, last, want }) {
   const { d, root, CSS } = S;
   kids.forEach((el, i) => { el.style.display = i >= a && i < b ? '' : 'none'; });
   const vis = kids.slice(a, b);
-  const phase = snap(S, vis);
+  // pieces of one sheet: nothing is left empty at the end of a piece (or the top of the next one)
+  root.style.paddingTop = first ? '' : '0px';
+  root.style.paddingBottom = last ? '' : '0px';
+  const phase = snap(S, vis, first ? null : want);
   const Hraw = Math.ceil(root.getBoundingClientRect().height);
-  const H = Math.max(1920, Hraw + 24);
+  const H = last ? Math.max(1920, Hraw + 24) : Hraw + 2;
   if (H > 9000) throw new Error('toolong');
 
   // ---- where is everything
@@ -396,16 +400,19 @@ export async function generate(blocks, { font, onStage = () => {} } = {}) {
   try {
     onStage('snap');
     await tick();
-    const { kids, plan } = paginate(S);
+    const { kids, plan, phase0 } = paginate(S);
     if (!plan.length) throw new Error('empty');
     if (plan.length > MAX_PAGES) { const e = new Error('toomany'); e.pages = plan.length; throw e; }
     const n = plan.length, prog = new Array(n).fill(0);
     const report = (i) => onStage('pen', prog.reduce((s, v) => s + v, 0) / n, { i, n });
     const jobs = [], pages = new Array(n);
+    let G = 0, ph0 = phase0;                                 // G: where this piece starts on the sheet
     for (let i = 0; i < n; i++) {
       onStage('raster', i / n, { i, n });
       await tick();
-      const pg = await pageOf(S, kids, plan[i]);
+      const pg = await pageOf(S, kids, plan[i], { first: i === 0, last: i === n - 1, want: (((ph0 - G) % LINE) + LINE) % LINE });
+      if (i === 0) ph0 = pg.phase - 6;
+      G += pg.H;
       if (jobs.length >= 2) await jobs.shift();                // two workers at most, writing + pen overlap
       const j = runEngine(pg, (v) => { prog[i] = v; report(i); }).then((o) => { pages[i] = o; prog[i] = 1; report(i); });
       jobs.push(j);

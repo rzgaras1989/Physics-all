@@ -22,8 +22,37 @@ export function floorOf(el) {
   const px = parseFloat(getComputedStyle(el).fontSize) || 16;
   return Math.min(0.62, Math.max(0.3, 9.5 / px));
 }
-export function fitOne(box, target, min) {
+// a formula or word that is wider than its table cell must not stick out of the cell: the cell (column) gets the width
+// it needs; if the whole table is then too wide, the type shrinks (fitTable)
+export function fixCells(table) {
+  const cells = [...table.querySelectorAll('td,th')];
+  for (const td of cells) td.style.minWidth = '';
+  for (let pass = 0; pass < 3; pass++) {
+    let changed = false;
+    for (const td of cells) {
+      const c = td.getBoundingClientRect();
+      if (!c.width) continue;
+      let need = 0;
+      for (const m of td.querySelectorAll('math *,svg,img')) {       // a formula's own box is as wide as the cell; its parts can stick out
+        const r = m.getBoundingClientRect();
+        if (r.width) need = Math.max(need, c.left - r.left, r.right - c.right);
+      }
+      const tw = td.ownerDocument.createTreeWalker(td, 4);
+      for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+        if (!n.data.trim() || n.parentElement.closest('math')) continue;
+        const rg = td.ownerDocument.createRange();
+        rg.selectNodeContents(n);
+        for (const r of rg.getClientRects()) if (r.width) need = Math.max(need, c.left - r.left, r.right - c.right);
+      }
+      if (need > 1) { td.style.minWidth = Math.ceil(c.width + need + 2) + 'px'; changed = true; }
+    }
+    if (!changed) break;
+  }
+}
+export function fitTable(box, t, min) { fitOne(box, t, min, () => fixCells(t)); }
+export function fitOne(box, target, min, fix) {
   target.style.fontSize = '';
+  if (fix) fix();
   if (!box.clientWidth || !over(box)) return;
   if (box.classList.contains('b-eq') && contentW(box) > box.clientWidth / 0.8) {
     // too long to just shrink: break the calculation chain before each = / arrow
@@ -34,6 +63,7 @@ export function fitOne(box, target, min) {
   let f = cw > box.clientWidth ? Math.max(min, Math.min(0.96, (box.clientWidth / cw) * 0.98)) : 0.94;
   for (; f >= min - 0.001; f -= 0.03) {
     target.style.fontSize = f.toFixed(2) + 'em';
+    if (fix) fix();
     if (!over(box)) return;
   }
   // still too wide at the smallest size: break the formula into lines wherever it is allowed
@@ -165,7 +195,7 @@ const fitRO = typeof ResizeObserver === 'function' ? new ResizeObserver((ents) =
     const box = e.target.closest('.b-tw,.b-eq,.b-p');
     if (!box || seen.has(box)) continue;
     seen.add(box);
-    if (box.classList.contains('b-tw')) { const t = box.firstElementChild; if (t) fitOne(box, t, floorOf(box)); }
+    if (box.classList.contains('b-tw')) { const t = box.firstElementChild; if (t) fitTable(box, t, floorOf(box)); }
     else if (box.classList.contains('b-eq')) fitOne(box, box, floorOf(box));
     else fitInline(box, floorOf(box));
   }
@@ -177,7 +207,7 @@ function watchFit(box, inner) {
   if (m) for (const c of m.children) fitRO?.observe(c);
 }
 const refitAll = () => {
-  document.querySelectorAll('.b-tw').forEach((b) => { const t = b.firstElementChild; if (t) fitOne(b, t, floorOf(b)); });
+  document.querySelectorAll('.b-tw').forEach((b) => { const t = b.firstElementChild; if (t) fitTable(b, t, floorOf(b)); });
   document.querySelectorAll('.b-eq').forEach((b) => fitOne(b, b, floorOf(b)));
   document.querySelectorAll('.b-p').forEach((b) => { if (b.querySelector('math')) fitInline(b, floorOf(b)); });
 };

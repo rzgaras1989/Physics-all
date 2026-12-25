@@ -19,8 +19,8 @@ const SVG = {
   more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>',
 };
 const STAGES = { font: 'فۆنتەکان…', layout: 'دانانی بابەتەکە…', images: 'وێنەکان…', snap: 'دابەشکردن بە سەر پەڕەکاندا…', raster: 'کێشانی پەڕە', pen: 'دیاریکردنی جووڵەی قەڵەم' };
-const TURN = 1.4;   // seconds of the page turn
-const BREAK = '#343c52', BREAK_H = 16;   // the band between two pages
+const TURN = 0;     // pages follow each other without a pause or a band: the board is one long sheet
+const BREAK = '#343c52';   // what is behind the sheet (only seen when the sheet is narrower than the screen)
 
 // ---------- hold-to-snap: a hand-drawn line / rectangle / circle / triangle becomes the neat shape when the finger rests
 const HOLD_MS = 700;
@@ -175,15 +175,15 @@ export async function openBoard(blocks, { title = 'شیکار' } = {}) {
 
 function mountPlayer(host, P, title, onClose, onFont) {
   const pg = P.pages, NP = pg.length;
-  // global timeline: every page writes for `dur` seconds, then the page is turned (TURN seconds)
-  const off = [];
-  let D = 0;
-  pg.forEach((p, i) => { off.push(D); D += p.dur + (i < NP - 1 ? TURN : 0); });
+  // The pages are pieces of one long sheet: piece i starts where piece i-1 ends (G[i]) and is written right after it.
+  const off = [], G = [];
+  let D = 0, TOT = 0;
+  pg.forEach((p, i) => { off.push(D); D += p.dur; G.push(TOT); TOT += p.h; });
   const steps = [...new Set(pg.flatMap((p, i) => [...(i ? [off[i]] : []), ...p.steps.map((x) => +(off[i] + x).toFixed(3))]))].sort((x, y) => x - y);
   const wrap = h(`<div class="sk-app">
     <div class="sk-stage"><canvas class="sk-cv" width="${VW}" height="${VH}"></canvas>
       <div class="sk-toast"></div>
-      <div class="sk-pg" ${NP > 1 ? '' : 'hidden'}></div>
+      <div class="sk-pg" hidden></div>
       <button class="sk-start">${SVG.play}<span>دەستپێکردن</span></button>
       <div class="sk-ready"><span>ڤیدیۆکە ئامادەیە</span><button class="go" data-a="save">پاشەکەوت</button><button class="go2" data-a="share">${icon('share')} ناردن</button></div>
       <button class="sk-close" aria-label="داخستن">${icon('close')}</button>
@@ -213,18 +213,18 @@ function mountPlayer(host, P, title, onClose, onFont) {
   const cv = q('.sk-cv'), ctx = cv.getContext('2d');
 
   let t = 0, playing = false, started = false, speed = 1, prevSpeed = 1;
-  let view = { x: 0, y: -96, z: 1 }, prevView = { x: 0, y: -96, z: 1 }, follow = true, dirty = true, tool = 'hand', penColor = PEN_COLORS[1];
-  let raf = 0, dead = false, focus = 0;
-  const SB = pg.map(() => []);                 // the teacher's own pen strokes, per page
-  const cs = () => SB[focus];
+  let view = { x: 0, y: -96, z: 1 }, follow = true, dirty = true, tool = 'hand', penColor = PEN_COLORS[1];
+  let raf = 0, dead = false, cur = 0, seeLo = 0, seeHi = 0;   // seeLo..seeHi: the pieces of the sheet in view
+  const SB = [[]];                             // the teacher's own pen strokes (positions on the whole sheet)
+  const cs = () => SB[0];
 
-  // ---------- where is t: page i, time inside the page tp, page-turn progress u (-1 when not turning)
+  // ---------- where is t: piece i of the sheet and the time inside it
   function loc(x) {
     let i = 0;
     for (let k = NP - 1; k >= 0; k--) if (x >= off[k] - 1e-6) { i = k; break; }
-    const tp = x - off[i];
-    return tp > pg[i].dur && i < NP - 1 ? { i, tp: pg[i].dur, u: Math.min(1, (tp - pg[i].dur) / TURN) } : { i, tp: Math.min(tp, pg[i].dur), u: -1 };
+    return { i, tp: Math.min(Math.max(0, x - off[i]), pg[i].dur), u: -1 };
   }
+  const tpOf = (i) => clamp(t - off[i], 0, pg[i].dur);
 
   // ---------- ink: every pixel appears at its own moment (pixels are kept sorted by time)
   class Rev {
@@ -262,7 +262,7 @@ function mountPlayer(host, P, title, onClose, onFont) {
     if (!r) {
       r = new Rev(pg[i]);
       revs.set(i, r);
-      for (const k of [...revs.keys()]) if (Math.abs(k - i) > 1 && Math.abs(k - focus) > 1) revs.delete(k);    // only the pages in sight and their neighbours stay in memory
+      for (const k of [...revs.keys()]) if (k < Math.min(seeLo, cur) - 1 || k > Math.max(seeHi, cur) + 1) revs.delete(k);    // only the pages in sight and their neighbours stay in memory
     }
     return r;
   }
@@ -271,15 +271,16 @@ function mountPlayer(host, P, title, onClose, onFont) {
   // where the last word of the page ends (the camera stays there after the pen has left the page)
   function endPos() {
     const L = loc(t);
-    if (L.u >= 0) return null;
     const K = pg[L.i].toks;
     if (!K.length) return null;
     const p = K[K.length - 1][2], n = p.length / 2;
-    return { x: p[2 * n - 2], y: p[2 * n - 1] };
+    return { x: p[2 * n - 2], y: p[2 * n - 1] + G[L.i] };
   }
   function penPos() {
-    const L = loc(t);
-    if (L.u >= 0) return null;
+    const L = loc(t), pp = penLocal(L);
+    return pp && { x: pp.x, y: pp.y + G[L.i] };
+  }
+  function penLocal(L) {
     const K = pg[L.i].toks, tp = L.tp;
     if (!K.length) return null;
     let lo = 0, hi = K.length - 1, i = -1;
@@ -321,23 +322,21 @@ function mountPlayer(host, P, title, onClose, onFont) {
   }
 
   // ---------- camera
-  const minZ = () => Math.min(1, VH / pg[focus].h);
-  // The pages form one long column. A new page opens with its top at the middle of the screen, so the lower half of
-  // the page before it stays in sight above it; the first page starts a little above its top line.
-  const topY = (i, z) => (i > 0 ? -(VH / 2) / z : -96);
+  // The sheet is one long column; the view moves over it.
+  const TOP = -96;                              // a little paper above the first line
+  const minZ = () => Math.min(1, VH / TOT);
   function clampView() {
-    const W = pg[focus].w, H = pg[focus].h;
+    const W = pg[0].w;
     const vw = VW / view.z, vh = VH / view.z;
     view.x = vw >= W ? (W - vw) / 2 : clamp(view.x, 0, W - vw);
-    if (focus > 0) { const lo = topY(focus, view.z); view.y = clamp(view.y, lo, Math.max(lo, H - vh)); }
-    else view.y = vh >= H ? (H - vh) / 2 : clamp(view.y, -96, H - vh);
+    view.y = vh >= TOT ? (TOT - vh) / 2 : clamp(view.y, TOP, TOT - vh);
   }
   // The camera keeps still while the pen writes. Only when the pen gets near the bottom edge (or the side edge
   // when zoomed in) the view moves by half a screen — smoothly, once — and stays still again.
   let cam = null, snapCam = true;
   function wantCamera(pen) {
-    const P = pg[focus], z = view.z, vw = VW / z, vh = VH / z;
-    const my = vh * .1, mx = vw * .06, stepY = vh / 2, stepX = vw / 2, top = topY(focus, z);
+    const P = pg[0], z = view.z, vw = VW / z, vh = VH / z;
+    const my = vh * .1, mx = vw * .06, stepY = vh / 2, stepX = vw / 2, top = TOP;
     let { x, y } = view;
     if (pen.y > y + vh - my) {                                  // below the view: smallest half-screen step that shows the pen
       const k = Math.ceil((pen.y - top - vh + my) / stepY);
@@ -385,33 +384,18 @@ function mountPlayer(host, P, title, onClose, onFont) {
     cam = { x0: view.x, y0: view.y, x1: g.x, y1: g.y, t: 0, dur: .9 };
     return true;
   }
-  // a new page is in front of the camera: start at its top
-  function enterPage(i) {
-    prevView = { ...view };
-    focus = i;
-    cam = null; snapCam = true;
-    const z = clamp(view.z, minZ(), 4);
-    view = { x: 0, y: topY(i, z), z };
-    follow = true;
-    clampView();
-    if (NP > 1) {
-      q('.sk-pg').textContent = 'پەڕە ' + (i + 1) + ' / ' + NP;
-      const n = wrap.querySelector('.pgn'); if (n) n.textContent = (i + 1) + ' / ' + NP;
-    }
-    dirty = true;
-  }
 
   // ---------- drawing
-  function drawPage(i, tp, v, yOff, showStrokes = true) {
+  // piece i of the sheet as the camera v sees it (the ruled lines run on from piece to piece)
+  function drawPage(i, tp, v) {
     const p = pg[i], W = p.w, H = p.h, z = v.z;
-    ctx.setTransform(z, 0, 0, z, -v.x * z, -v.y * z + yOff);
-    // a page after another one starts with a clear page-break band; the first page has some margin above its top
-    const y0 = i > 0 ? 0 : -128;
-    if (i > 0) { ctx.fillStyle = BREAK; ctx.fillRect(0, -BREAK_H, W, BREAK_H); }
+    ctx.setTransform(z, 0, 0, z, -v.x * z, (G[i] - v.y) * z);
+    const y0 = i > 0 ? 0 : -128;                          // the first piece has some margin above its top line
     ctx.fillStyle = BOARD.bg;
-    ctx.fillRect(0, y0, W, H - y0);
+    ctx.fillRect(0, y0, W, H - y0 + (i < NP - 1 ? 1 : 0));
     ctx.fillStyle = BOARD.ln;
-    for (let y = p.phase - 64 * 3; y < H; y += 64) if (y >= y0) ctx.fillRect(0, y - 1, W, 2);
+    const ph = (((pg[0].phase - G[i]) % 64) + 64) % 64;
+    for (let y = ph - 64 * 3; y < H; y += 64) if (y >= y0) ctx.fillRect(0, y - 1, W, 2);
     ctx.fillStyle = BOARD.mg;
     ctx.fillRect(W - 19, y0, 2, H - y0);
     for (const m of p.marks) {
@@ -427,46 +411,36 @@ function mountPlayer(host, P, title, onClose, onFont) {
     const r = rev(i);
     r.update(tp);
     ctx.drawImage(r.cv, 0, 0);
-    if (!showStrokes) return;
+  }
+  function drawSheet(v) {
+    const vh = VH / v.z;
+    seeLo = NP; seeHi = 0;
+    for (let i = 0; i < NP; i++) if (!(G[i] + pg[i].h < v.y - 4 || G[i] > v.y + vh + 4)) { seeLo = Math.min(seeLo, i); seeHi = Math.max(seeHi, i); }
+    for (let i = seeLo; i <= seeHi; i++) drawPage(i, tpOf(i), v);
+    ctx.setTransform(v.z, 0, 0, v.z, -v.x * v.z, -v.y * v.z);
     ctx.lineCap = ctx.lineJoin = 'round';
     ctx.lineWidth = 7;
-    for (const s of SB[i]) {
-      ctx.strokeStyle = s.color;
+    for (const st of SB[0]) {
+      ctx.strokeStyle = st.color;
       ctx.beginPath();
-      ctx.moveTo(s.pts[0].x, s.pts[0].y);
-      for (const pt of s.pts) ctx.lineTo(pt.x + .01, pt.y);
+      ctx.moveTo(st.pts[0].x, st.pts[0].y);
+      for (const pt of st.pts) ctx.lineTo(pt.x + .01, pt.y);
       ctx.stroke();
     }
-  }
-  // page i as the camera v sees it; when the view reaches above its top, the end of the page before it is in sight
-  function drawStack(i, tp, v) {
-    if (i > 0 && v.y < 0) drawPage(i - 1, pg[i - 1].dur, { x: v.x, y: v.y + pg[i - 1].h, z: v.z }, 0);
-    drawPage(i, tp, v, 0);
   }
   function draw() {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = BREAK;
     ctx.fillRect(0, 0, VW, VH);
-    const L = loc(t);
-    if (L.u < 0) {
-      drawStack(L.i, L.tp, view);
-      const pen = fingerPen || (t > 0 && t < D ? penPos() : null);        // my own finger moves the same pen
-      if (pen) { ctx.setTransform(view.z, 0, 0, view.z, -view.x * view.z, -view.y * view.z); drawPen(pen.x, pen.y); }
-    } else {
-      // the camera glides down the column until the new page's top sits at the middle of the screen
-      const e = L.u * L.u * (3 - 2 * L.u), Ho = pg[L.i].h;
-      const a = prevView, b = { x: view.x, y: view.y + Ho, z: view.z };
-      const c = { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e, z: a.z + (b.z - a.z) * e };
-      drawStack(L.i, pg[L.i].dur, c);
-      drawPage(L.i + 1, 0, { x: c.x, y: c.y - Ho, z: c.z }, 0);
-    }
+    drawSheet(view);
+    const pen = fingerPen || (t > 0 && t < D ? penPos() : null);        // my own finger moves the same pen
+    if (pen) { ctx.setTransform(view.z, 0, 0, view.z, -view.x * view.z, -view.y * view.z); drawPen(pen.x, pen.y); }
   }
 
   // ---------- main loop
   let last = performance.now(), sbTimer = 0;
   const mmss = (x) => { const s = Math.max(0, Math.round(x)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
-  if (NP > 1) { q('.sk-pg').textContent = 'پەڕە 1 / ' + NP; }
-  wrap._sk = { off, D, TURN, pages: NP, view: () => ({ ...view }), speed: (v) => setSpeed(v), time: () => t, playing: () => playing, tap: () => tapToggle(), seek: (x) => jump(x), pen: () => penPos(), strokes: () => SB.map((a) => a.map((k) => k.pts.map((p) => ({ x: p.x, y: p.y })))), tool: () => tool, setTool: (k) => setTool(k) };   // for tests
+  wrap._sk = { off, D, TURN, G, TOT, zoom: (z) => { view.z = clamp(z, minZ(), 4); follow = false; cam = null; clampView(); dirty = true; return view.z; }, look: (y) => { follow = false; cam = null; view.y = y; clampView(); dirty = true; return view.y; }, pageH: () => pg.map((p) => p.h), phases: () => pg.map((p) => p.phase), pages: NP, view: () => ({ ...view }), speed: (v) => setSpeed(v), time: () => t, playing: () => playing, tap: () => tapToggle(), seek: (x) => jump(x), pen: () => penPos(), strokes: () => SB.map((a) => a.map((k) => k.pts.map((p) => ({ x: p.x, y: p.y })))), tool: () => tool, setTool: (k) => setTool(k) };   // for tests
   const seekEl = q('.seek'), tmA = q('.tm-a');
   let seeking = false;
   q('.tm-b').textContent = mmss(D);
@@ -486,9 +460,7 @@ function mountPlayer(host, P, title, onClose, onFont) {
       t = nt;
       syncTime();
     }
-    const L = loc(t);
-    const want = L.u >= 0 ? L.i + 1 : L.i;
-    if (want !== focus) enterPage(want);
+    cur = loc(t).i;
     const moved = moveCamera(dt);
     if (dirty || run || moved || rec) { draw(); dirty = false; }
     updateBadge();
@@ -498,11 +470,7 @@ function mountPlayer(host, P, title, onClose, onFont) {
   // ---------- controls
   function jump(v) {
     t = clamp(v, 0, D); follow = true; dirty = true; cam = null; snapCam = true;
-    const L = loc(t), want = L.u >= 0 ? L.i + 1 : L.i;
-    const z = clamp(view.z, Math.min(1, VH / pg[L.i].h), 4);
-    const foot = { x: 0, y: Math.max(topY(L.i, z), pg[L.i].h - VH / z), z };        // a page turn starts from the foot of the old page
-    if (want !== focus) view = L.u >= 0 ? foot : { x: 0, y: topY(L.i, z), z };       // the loop enters the page and takes this as the view it comes from
-    else if (L.u >= 0) { view = { x: 0, y: topY(want, z), z }; prevView = foot; }
+    view.z = clamp(view.z, minZ(), 4);
     syncTime();
   }
   // speed slider: left end = 0 (the writing stops), middle = 1×, right end = 8× (to run to the end quickly)
