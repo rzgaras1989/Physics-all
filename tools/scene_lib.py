@@ -96,6 +96,9 @@ class Sc:
         d = {'W': self.W, 'H': self.H, 'n': self.n, 'items': self.items}
         if self.D != 2.2:
             d['D'] = self.D
+        for k in ('per', 'rest', 'bg'):
+            if getattr(self, k, None) is not None:
+                d[k] = getattr(self, k)
         return d
 
 

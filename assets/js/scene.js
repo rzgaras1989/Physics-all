@@ -205,15 +205,46 @@ function eye(g, o, it, alpha) {
   g.restore();
 }
 
-function drawItem(g, o, it, p) {
+function wave(g, o, it, p, t) {                                 // a travelling sine wave: x0..x1 at height y, amplitude A, wavelength lam, speed sp (px/s)
+  const ph = (x) => TAU * ((x - it.x0) / it.lam - t * (it.sp || 0) / it.lam) + (it.ph || 0);
+  g.save(); g.globalAlpha = p; g.lineJoin = 'round';
+  if (it.fl) {                                                   // thin lines from the axis to the wave (field arrows)
+    g.strokeStyle = col(o, it.c); g.lineWidth = 1.8 * LK; g.globalAlpha = p * .55;
+    for (let x = it.x0; x <= it.x1 + .1; x += it.fl) { const yy = it.y - it.A * Math.sin(ph(x)); g.beginPath(); g.moveTo(x, it.y); g.lineTo(x, yy); g.stroke(); }
+    g.globalAlpha = p;
+  }
+  g.strokeStyle = col(o, it.c); g.lineWidth = (it.w || 4) * LK; g.lineCap = 'round'; g.beginPath();
+  for (let x = it.x0, k = 0; x <= it.x1 + .1; x += 3, k++) { const yy = it.y - it.A * Math.sin(ph(x)); if (!k) g.moveTo(x, yy); else g.lineTo(x, yy); }
+  g.stroke(); g.restore();
+}
+function emwave(g, o, it, p, t) {                               // E (vertical) and B (oblique, out of the page) fields of a light wave
+  const { x0, x1, y, lam } = it, Ae = it.Ae || 70, Ab = it.Ab || 60, sp = it.sp || 0;
+  const ph = (x) => TAU * ((x - x0) / lam - t * sp / lam);
+  const zx = -.62, zy = .5;                                      // direction of the B field on the page
+  g.save(); g.globalAlpha = p; g.lineCap = 'round'; g.lineJoin = 'round';
+  const pts = (fn) => { g.beginPath(); for (let x = x0, k = 0; x <= x1 + .1; x += 3, k++) { const [a, b] = fn(x); if (!k) g.moveTo(a, b); else g.lineTo(a, b); } g.stroke(); };
+  const cE = col(o, it.ce || 'blue'), cB = col(o, it.cb || 'orange');
+  // B first (behind)
+  g.strokeStyle = cB; g.fillStyle = cB; g.lineWidth = 1.8 * LK; g.globalAlpha = p * .6;
+  for (let x = x0 + it.fl / 2; x <= x1; x += it.fl) { const s = Math.sin(ph(x)) * Ab; g.beginPath(); g.moveTo(x, y); g.lineTo(x + zx * s, y + zy * s); g.stroke(); }
+  g.globalAlpha = p; g.lineWidth = 4 * LK; pts((x) => [x + zx * Math.sin(ph(x)) * Ab, y + zy * Math.sin(ph(x)) * Ab]);
+  g.strokeStyle = cE; g.fillStyle = cE; g.lineWidth = 1.8 * LK; g.globalAlpha = p * .6;
+  for (let x = x0; x <= x1; x += it.fl) { const s = Math.sin(ph(x)) * Ae; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - s); g.stroke(); }
+  g.globalAlpha = p; g.lineWidth = 4 * LK; pts((x) => [x, y - Math.sin(ph(x)) * Ae]);
+  g.restore();
+  lineP(g, x0 - 10, y, x1 + 16, y, 3.2, col(o, 'ink'), null); head(g, x1 + 34, y, 0, 18, col(o, 'ink'));
+}
+function drawItem(g, o, it, p, t) {
   switch (it.k) {
+    case 'wv': wave(g, o, it, p, t); break;
+    case 'emw': emwave(g, o, it, p, t); break;
     case 'ln': lineP(g, it.x1, it.y1, it.x2, it.y2, it.w || 3, col(o, it.c), it.d); break;
     case 'ar': { const c = col(o, it.c), a = Math.atan2(it.y2 - it.y1, it.x2 - it.x1), hs = it.h || 17;
       lineP(g, it.x1, it.y1, it.x2 - Math.cos(a) * hs * .6, it.y2 - Math.sin(a) * hs * .6, it.w || 3, c, it.d); head(g, it.x2, it.y2, a, hs, c); break; }
     case 'dm': { const c = col(o, it.c), a = Math.atan2(it.y2 - it.y1, it.x2 - it.x1), hs = it.h || 14;      // a dimension arrow with a head at both ends
       lineP(g, it.x1, it.y1, it.x2, it.y2, it.w || 2.4, c, it.d); head(g, it.x2, it.y2, a, hs, c); head(g, it.x1, it.y1, a + Math.PI, hs, c); break; }
     case 'pl': poly(g, o, it, p); break;
-    case 'ci': g.save(); g.globalAlpha = p; g.beginPath(); g.arc(it.x, it.y, it.r, 0, TAU);
+    case 'ci': g.save(); g.globalAlpha = p; if (it.cm) g.globalCompositeOperation = it.cm; g.beginPath(); g.arc(it.x, it.y, it.r, 0, TAU);
       if (it.f) { g.fillStyle = col(o, it.f); g.fill(); }
       if (it.c !== 0) { g.strokeStyle = col(o, it.c); g.lineWidth = (it.w || 2.5) * LK; g.stroke(); } g.restore(); break;
     case 'arc': g.save(); g.globalAlpha = p; g.strokeStyle = col(o, it.c); g.lineWidth = (it.w || 2.6) * LK; g.setLineDash(it.d ? it.d.map((v) => v * LK) : []);
@@ -248,12 +279,12 @@ export function drawScene(sc, g, o, tm) {
       if (!isRay) p = ss(p);
     }
     if (p <= 0) continue;
-    drawItem(g, o, it, p);
+    drawItem(g, o, it, p, sc.per ? tm : u);
   }
   g.restore();
 }
 // the registry entry of a figure made from data
 export function sceneAnim(sc, bw) {
-  const rest = T0 + (sc.n || 0) * (sc.D || 2.2) + HOLD * .5;
+  const rest = sc.rest ?? (T0 + (sc.n || 0) * (sc.D || 2.2) + HOLD * .5);
   return { W: sc.W, H: sc.H, rest, bw: bw || 520, draw: (g, o, tm) => drawScene(sc, g, o, tm) };
 }
