@@ -1,6 +1,6 @@
 // Physics-all — main application (router, screens, reader).
 // Portrait layout in the style of «بانکی پرسیار»: sticky blue header, grade pills, card lists,
-// one settings sheet. Teaching tools: a movable pointer and a resizable whiteboard.
+// one settings sheet. Teaching tools: a movable pointer and the handwriting board.
 import { icon } from './icons.js';
 import { rpc } from './api.js';
 import { LOGO, GRADE_NAMES } from './art.js';
@@ -11,7 +11,6 @@ import {
 } from './store.js';
 import { renderBlocks, toggleSol } from './render.js';
 import { Pointer, PTR_COLORS, arrowSVG } from './pointer.js';
-import { Board } from './board.js';
 
 const app = document.getElementById('app');
 const screens = {};
@@ -37,7 +36,6 @@ function screen(name, build) {
 }
 function show(name) {
   if (current === 'reader' && name !== 'reader') closeReader();
-  if (current !== name) closeBoard();
   for (const [k, el] of Object.entries(screens)) el.classList.toggle('on', k === name);
   current = name;
   document.body.dataset.screen = name;
@@ -51,7 +49,7 @@ function autoHide(el, sc) {
   sc.addEventListener('scroll', () => {
     const y = sc.scrollTop, d = y - last;
     last = y;
-    if (y < 80 || board?.open || el.classList.contains('menu-on')) top.classList.remove('away');
+    if (y < 80 || el.classList.contains('menu-on')) top.classList.remove('away');
     else if (d > 7) top.classList.add('away');
     else if (d < -7) top.classList.remove('away');
   }, { passive: true });
@@ -254,7 +252,6 @@ function buildHome() {
     <header class="top"><div class="wrap">
       ${topRow(`
         <button class="iconbtn" data-install title="دابەزاندن">${icon('install')}</button>
-        <button class="iconbtn boardb" title="بۆرد">${icon('board')}</button>
         <button class="iconbtn chatb" title="نامەکان">${icon('chat')}<span class="badge-dot"></span></button>
         <button class="iconbtn setb" title="ڕێکخستنەکان">${icon('dots')}</button>`)}
       <div class="nav"><div class="parts"></div></div>
@@ -269,7 +266,6 @@ function buildHome() {
   $('[data-install]', el).onclick = showInstall;
   $('.chatb', el).onclick = openChatUI;
   $('.setb', el).onclick = openSettings;
-  $('.boardb', el).onclick = () => toggleBoard();
   $('.parts', el).addEventListener('click', (e) => {
     const g = e.target.closest('[data-g]')?.dataset.g;
     if (g) location.hash = '#/g/' + g;
@@ -330,22 +326,6 @@ async function openHome(g) {
   });
 }
 
-// ------------------------------------------------------------------ whiteboard (one for the whole app)
-let board = null;
-function toggleBoard(v) {
-  if (!board) {
-    board = new Board(null);
-    board.onToggle = (on) => {
-      $$('.boardb, [data-a=board]').forEach((b) => b.classList.toggle('on', on));
-      if (on) $$('.top.away').forEach((t) => t.classList.remove('away'));
-    };
-  }
-  board.anchor = screens[current] ? $('.top', screens[current]) : null;
-  board.anchor?.classList.remove('away');
-  board.toggle(v);
-}
-function closeBoard() { if (board?.open) board.toggle(false); }
-
 // ------------------------------------------------------------------ reader
 const R = { id: null, sec: null, ptr: null, saveT: 0, blocks: null, heads: [], raf: 0 };
 function buildReader() {
@@ -355,7 +335,7 @@ function buildReader() {
         <button class="iconbtn" data-a="back" title="گەڕانەوە">${icon('back')}</button>
         <div class="brand rd-brand"><small class="k"></small><h1 class="t"></h1></div>
         <button class="iconbtn" data-a="ptr" title="ماوس (P)">${icon('pointer')}</button>
-        <button class="iconbtn" data-a="board" title="بۆرد (B)">${icon('board')}</button>
+        <button class="iconbtn" data-a="skpick" title="تەختەی شیکار (دەستنووس)" hidden>${icon('pen')}</button>
         <button class="iconbtn" data-a="menu" title="زیاتر">${icon('dots')}<span class="badge-dot"></span></button>
       </div>
       <div class="secrow"><div class="secs"></div><button class="pill" data-a="toc">${icon('toc')}<span>ناوەڕۆک</span></button></div>
@@ -408,7 +388,6 @@ function buildReader() {
     if (e.key === '+' || e.key === '=') readerAction('fplus');
     else if (e.key === '-') readerAction('fminus');
     else if (e.key === 'p' || e.key === 'P') readerAction('ptr');
-    else if (e.key === 'b' || e.key === 'B') readerAction('board');
     else if (e.key === 'Escape') { toggleDrawer(false); toggleMenu(false); }
   });
   return el;
@@ -468,7 +447,6 @@ function toggleMenu(v) {
       <button class="mn-it" data-a="theme">${icon(dark ? 'sun' : 'moon')}<span>${dark ? 'ڕووکاری ڕووناک' : 'ڕووکاری تاریک'}</span></button>
       <button class="mn-it" data-a="chat">${icon('chat')}<span>${isAdmin() ? 'نامەکانی قوتابیان' : 'نامە بۆ مامۆستا'}</span><span class="badge-dot"></span></button>
       ${isAdmin() ? `<button class="mn-it ${document.body.classList.contains('editing') ? 'on' : ''}" data-a="edit">${icon('edit')}<span>دۆخی دەستکاری</span></button>` : ''}
-      ${isAdmin() ? `<button class="mn-it" data-a="skpick">${icon('pen')}<span>تەختەی شیکار (دەستنووس)</span></button>` : ''}
       <button class="mn-it" data-a="set">${icon('gear')}<span>ڕێکخستنەکان</span></button>`;
     m.onclick = (e) => {
       const a = e.target.closest('[data-a]')?.dataset.a;
@@ -503,7 +481,6 @@ function readerAction(a) {
       if (on && !LS.get('pa.ptrTip')) { LS.set('pa.ptrTip', 1); toast('ماوسەکە ڕابکێشە یان لەسەر وشەیەک دابگرە', 3000); }
       break;
     }
-    case 'board': toggleBoard(); break;
     case 'sols': {
       const sols = $$('.paper .b-sol', el);
       const open = !sols.every((s) => s.classList.contains('open'));
@@ -537,6 +514,7 @@ async function renderSection(keepScroll = true) {
   buildToc();
   if (keepScroll) scroller.scrollTop = y;
   if (document.body.classList.contains('editing')) (await import('./editor.js')).decorate(readerApi);
+  $('[data-a=skpick]', el).hidden = !isAdmin();
   if (isAdmin()) import('./shikar-ui.js').then((m) => { m.stopPick(); m.decorateQuestions(readerApi); });
   markCurrentLesson();
 }
