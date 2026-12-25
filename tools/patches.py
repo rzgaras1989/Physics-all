@@ -324,7 +324,8 @@ def lens_table(idg):
     kids = [caption(idg, 'خشتە 3-6', 'وێنەی دروست بوو لە هاوێنکۆ'), P(idg, '<b>هێڵکاری تیشك</b>', 'c')]
     cells = []
     for i, (pf, texts) in enumerate(LENS_CASES, 1):
-        seq = {'id': idg(), 't': 'seq', 'kids': [svg_block(idg, lens_case(pf), 600)] + [P(idg, mm(t)) for t in texts]}
+        import sc_figs
+        seq = {'id': idg(), 't': 'seq', 'kids': [sc_figs._a(idg, sc_figs.lens_case_scene(i), 520)] + [P(idg, mm(t)) for t in texts]}
         cells.append(seq)
     kids.append({'id': idg(), 't': 'grp', 'kids': cells, 'cls': 'cases'})
     return kids
@@ -419,7 +420,8 @@ def build(name, orig):
     if name == 's5-18': return t_s5_18(idg)
     if name == 's6-12': return t_s6_12(idg)
     if name == 's6-13': return lens_table(idg)
-    return None
+    import sc_figs
+    return sc_figs.build(name, idg, orig)
 
 PHOTOS = {n: n + 'u' for n in ('s2-06', 's1-01', 's3-01', 's3-02', 's3-04', 's3-05', 's3-06', 's3-07', 's3-10', 's3-12', 's3-17', 's3-20')}
 ANIM_TWINS = {'s2-03': ('covalent', 480), 's2-12': ('series', 420), 's2-13': ('parallel', 400), 's2-20': ('two', 520),

@@ -3,6 +3,8 @@
 // In the booklet a tap starts / stops the figure; on the board the player calls the same function while the figure is "live".
 // A figure rests in the same picture as the printed drawing (time `rest`); the first tap starts it from the beginning.
 
+import { sceneAnim } from './scene.js';
+
 const TAU = Math.PI * 2;
 const KT = '"Vazirmatn","Noto Sans Arabic","Segoe UI",Arial,sans-serif';
 const MT = '"STIX Two Math","Times New Roman",serif';
@@ -577,14 +579,16 @@ export function drawAnim(kind, g, X, Y, w, h, tm, o = {}) {
 }
 
 // the block in the booklet: a canvas that moves while it is "on". ctx.still: a picture of the resting frame (the board inks that one)
+const sceneKey = (b) => { const key = 'sc:' + b.id; if (!ANIMS[key]) ANIMS[key] = sceneAnim(b.sc, b.w); return key; };
 export function mountAnim(el, b, ctx) {
+  if (b.sc) b = { ...b, k: sceneKey(b) };                  // a figure made from data (ray diagrams): its drawing is registered under the id of the block
   const A = ANIMS[b.k];
   if (!A) return;
   const S = 2;                                             // canvas pixels per unit: sharp on a phone screen
   const cv = document.createElement('canvas');
   cv.width = A.W * S; cv.height = A.H * S;
   const g = cv.getContext('2d');
-  const paint = (tm, ink) => { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.setTransform(S, 0, 0, S, 0, 0); drawAnim(b.k, g, 0, 0, A.W, A.H, tm, { ink, paper: ctx.still ? '#fff' : undefined }); };
+  const paint = (tm, ink) => { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.setTransform(S, 0, 0, S, 0, 0); drawAnim(b.k, g, 0, 0, A.W, A.H, tm, { ink, paper: ctx.still ? '#fff' : (getComputedStyle(cv).getPropertyValue('--paper2').trim() || undefined) }); };
   if (ctx.still) {                                         // the board: a still picture, its pixels are inked by the pen
     paint(A.rest || 0, '#1c1e2c');
     const im = document.createElement('img');

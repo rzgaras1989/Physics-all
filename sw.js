@@ -1,11 +1,11 @@
 // Service worker: offline shell + cached (still encrypted) content.
-const VERSION = 'bc33297684';
+const VERSION = '35f2a2aa0d';
 const SHELL = `pa-shell-${VERSION}`;
 const DATA = `pa-data-${VERSION}`;
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest',
   'assets/css/app.css',
-  'assets/js/app.js', 'assets/js/api.js', 'assets/js/store.js', 'assets/js/ui.js', 'assets/js/render.js', 'assets/js/anim.js',
+  'assets/js/app.js', 'assets/js/api.js', 'assets/js/store.js', 'assets/js/ui.js', 'assets/js/render.js', 'assets/js/anim.js', 'assets/js/scene.js',
   'assets/js/pointer.js', 'assets/js/icons.js', 'assets/js/art.js', 'assets/js/chat.js', 'assets/js/admin.js', 'assets/js/editor.js',
   'assets/fonts/vazirmatn-arabic.woff2', 'assets/fonts/vazirmatn-latin.woff2', 'assets/fonts/stix-two-math.woff2',
   'assets/fonts/naskh-400.woff2', 'assets/fonts/naskh-700.woff2', 'assets/fonts/kufi-arabic.woff2',

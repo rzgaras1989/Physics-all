@@ -1,0 +1,259 @@
+// Ray diagrams and other drawings built from a list of simple items (lines, rays, mirrors, lenses, labels ...).
+// The booklet stores such a figure as data (block.sc); this file draws it.  Every item belongs to a step:
+//   step 0 (no `st`) -> always there (the mirror, the axis, the object ...)
+//   step k  -> appears while the k-th part of the animation runs (the k-th ray goes, reflects, the label and the image appear)
+// The resting picture (time `rest`) shows every step finished, so the figure is a normal drawing until it is touched.
+// A touch starts the animation: ray 1, then ray 2, then ray 3 ... and it starts again from the beginning until it is touched again.
+
+const TAU = Math.PI * 2;
+const KT = '"Vazirmatn","Noto Sans Arabic","Segoe UI",Arial,sans-serif';
+const MT = '"STIX Two Math","Times New Roman",serif';
+const LK = 1.35;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const ss = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+
+const COL = {
+  ray: '#d11524', ray2: '#c2410c', ray3: '#6d28d9', rayb: '#1d4ed8', obj: '#ea8a1c', img: '#1e8e3e', imgv: '#1e8e3e',
+  guide: '#6b7a93', axis: '#2a3550', mir: '#1b2540', lensf: 'rgba(110,172,236,.42)', lensl: '#3b7fc4', glass: '#7bb6e8',
+  green: '#12963b', blue: '#2457d6', gold: '#d99a06', red: '#d11524', violet: '#7c3aed', orange: '#ea8a1c', pink: '#db2777', cyan: '#0e9ab5',
+};
+const col = (o, c) => (c === 'ink' || c === 'axis' || !c ? o.ink : COL[c] || c);
+const HOLD = 1.8, T0 = 0.6;
+
+function lineP(g, x1, y1, x2, y2, w, c, d) {
+  g.strokeStyle = c; g.lineWidth = w * LK; g.lineCap = 'round'; g.setLineDash(d ? d.map((v) => v * LK) : []);
+  g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); g.setLineDash([]);
+}
+function head(g, x, y, ang, size, c) {            // a filled arrow head with its tip at (x, y)
+  g.fillStyle = c; g.beginPath();
+  g.moveTo(x, y);
+  g.lineTo(x - size * Math.cos(ang - .42), y - size * Math.sin(ang - .42));
+  g.lineTo(x - size * .78 * Math.cos(ang), y - size * .78 * Math.sin(ang));
+  g.lineTo(x - size * Math.cos(ang + .42), y - size * Math.sin(ang + .42));
+  g.closePath(); g.fill();
+}
+function txt(g, o, it, alpha) {
+  const f = it.f || 'k', size = it.z || 24, c = col(o, it.c);
+  g.save(); g.globalAlpha = alpha; g.fillStyle = c; g.textBaseline = 'alphabetic';
+  const al = it.al === 'l' ? 'left' : it.al === 'r' ? 'right' : 'center';
+  const hal = it.hl ? (o.paper || '#ffffff') : null;       // a halo round the letters, so a line behind them does not cut them
+  if (f === 'y') {                                          // a formula with sub / superscripts: parts [[main, sub, sup?], ...]
+    const sub = size * .62, gp = size * .06, W = [];
+    let tot = 0;
+    for (const p of it.p) {
+      const ital = /^[A-Za-z\u0370-\u03ff]$/.test(p[0]) && !p[3];
+      g.font = `${ital ? 'italic ' : ''}600 ${size}px ${MT}`; const w1 = g.measureText(p[0]).width;
+      g.font = `600 ${sub}px ${MT}`; const w2 = Math.max(p[1] ? g.measureText(p[1]).width : 0, p[2] ? g.measureText(p[2]).width : 0);
+      W.push([w1, w2, ital]); tot += w1 + w2 + gp;
+    }
+    let x = al === 'left' ? it.x : al === 'right' ? it.x - tot : it.x - tot / 2;
+    g.direction = 'ltr'; g.textAlign = 'left';
+    it.p.forEach((p, i) => {
+      g.font = `${W[i][2] ? 'italic ' : ''}${it.w || 700} ${size}px ${MT}`;
+      if (hal) { g.save(); g.strokeStyle = hal; g.lineWidth = size * .42; g.lineJoin = 'round'; g.strokeText(p[0], x, it.y); g.restore(); }
+      g.fillText(p[0], x, it.y); x += W[i][0];
+      if (p[1]) { g.font = `${it.w || 700} ${sub}px ${MT}`; g.fillText(p[1], x, it.y + size * .22); }
+      if (p[2]) { g.font = `${it.w || 700} ${sub}px ${MT}`; g.fillText(p[2], x, it.y - size * .42); }
+      x += W[i][1] + gp;
+    });
+  } else if (f === 'm') {                                    // italic letter(s) / numbers
+    g.font = `italic ${it.w || 700} ${size}px ${MT}`; g.direction = 'ltr'; g.textAlign = al;
+    if (hal) { g.save(); g.strokeStyle = hal; g.lineWidth = size * .42; g.lineJoin = 'round'; g.strokeText(it.s, it.x, it.y); g.restore(); }
+    g.fillText(it.s, it.x, it.y);
+  } else if (f === 'n') {                                    // upright maths, numbers, units
+    g.font = `${it.w || 700} ${size}px ${MT}`; g.direction = 'ltr'; g.textAlign = al; g.fillText(it.s, it.x, it.y);
+  } else if (f === 'e') {                                    // Latin words (Air, Water ...)
+    g.font = `${it.w || 700} ${size}px ${KT}`; g.direction = 'ltr'; g.textAlign = al; g.fillText(it.s, it.x, it.y);
+  } else {                                                   // Kurdish
+    g.font = `${it.w || 700} ${size}px ${KT}`; g.direction = 'rtl'; g.textAlign = al;
+    if (hal) { g.save(); g.strokeStyle = hal; g.lineWidth = size * .4; g.lineJoin = 'round'; g.strokeText(it.s, it.x, it.y); g.restore(); }
+    g.fillText(it.s, it.x, it.y);
+  }
+  g.restore();
+}
+function cap(g, o, it, alpha) {                              // «وێنەی 5-3» and its text
+  g.save(); g.globalAlpha = alpha;
+  const size = it.z || 28;
+  g.font = `700 ${size}px ${KT}`; g.direction = 'rtl'; g.textBaseline = 'alphabetic'; g.fillStyle = o.ink;
+  const lab = it.lab || 'وێنەی';
+  const w1 = g.measureText(lab).width, w2 = g.measureText(it.no).width, gap = size * .32, tot = w1 + gap + w2;
+  g.textAlign = 'right'; g.fillText(lab, it.x + tot / 2, it.y);
+  g.textAlign = 'left'; g.direction = 'ltr'; g.fillText(it.no, it.x - tot / 2, it.y);
+  const ls = it.ls || [], ts = it.t || size * .8, lh = it.lh || ts * 1.45;
+  g.font = `700 ${ts}px ${KT}`; g.direction = 'rtl'; g.textAlign = 'center';
+  ls.forEach((s, i) => g.fillText(s, it.x, it.y + size * 1.25 + i * lh));
+  g.restore();
+}
+function polyLen(p) { let L = 0; const seg = []; for (let i = 2; i < p.length; i += 2) { const l = Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); seg.push(l); L += l; } return [L, seg]; }
+
+function ray(g, o, it, p) {
+  const c = col(o, it.c || 'ray'), w = it.w || 3.6, P = it.p;
+  const [L, seg] = polyLen(P);
+  if (!L) return;
+  const reveal = L * p;
+  g.save(); g.strokeStyle = c; g.lineWidth = w * LK; g.lineCap = 'round'; g.lineJoin = 'round';
+  g.setLineDash(it.d ? it.d.map((v) => v * LK) : []);
+  g.beginPath(); g.moveTo(P[0], P[1]);
+  let acc = 0, hx = P[0], hy = P[1];
+  for (let i = 0; i < seg.length; i++) {
+    const x1 = P[i * 2], y1 = P[i * 2 + 1], x2 = P[i * 2 + 2], y2 = P[i * 2 + 3];
+    if (acc + seg[i] <= reveal + 1e-6) { g.lineTo(x2, y2); hx = x2; hy = y2; acc += seg[i]; }
+    else { const t = (reveal - acc) / seg[i]; if (t > 0) { hx = x1 + (x2 - x1) * t; hy = y1 + (y2 - y1) * t; g.lineTo(hx, hy); } break; }
+  }
+  g.stroke(); g.setLineDash([]);
+  if (!it.d && !it.na) {                                     // an arrow head in the middle of every long part (and at the end when asked)
+    acc = 0;
+    for (let i = 0; i < seg.length; i++) {
+      const x1 = P[i * 2], y1 = P[i * 2 + 1], x2 = P[i * 2 + 2], y2 = P[i * 2 + 3];
+      const a = Math.atan2(y2 - y1, x2 - x1);
+      const at = it.e ? 1 : 0.5;
+      if (seg[i] > 46 && acc + seg[i] * at <= reveal + 1e-6) {
+        const hx2 = x1 + (x2 - x1) * at, hy2 = y1 + (y2 - y1) * at;
+        const sh = it.e ? 0 : 7;
+        head(g, hx2 + Math.cos(a) * sh, hy2 + Math.sin(a) * sh, a, 17, c);
+      }
+      acc += seg[i];
+    }
+  }
+  if (p > 0 && p < 1) {                                      // the little light that runs along the ray
+    g.fillStyle = '#fff3a0'; g.strokeStyle = c; g.lineWidth = 2.4;
+    g.beginPath(); g.arc(hx, hy, 7, 0, TAU); g.fill(); g.stroke();
+  }
+  g.restore();
+}
+function objArrow(g, o, it, alpha) {
+  const c = col(o, it.c || 'obj'), h = it.h, x = it.x, y = it.y, w = it.w || 7, dir = h >= 0 ? -1 : 1, H = Math.abs(h);
+  g.save(); g.globalAlpha = alpha; g.setLineDash(it.d ? [9, 7] : []);
+  const hs = Math.min(26, H * .42);
+  g.strokeStyle = c; g.lineWidth = w * LK; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + dir * (H - hs * .8)); g.stroke();
+  g.setLineDash([]);
+  g.fillStyle = c; g.beginPath();
+  g.moveTo(x, y + dir * H); g.lineTo(x - hs * .62, y + dir * (H - hs)); g.lineTo(x + hs * .62, y + dir * (H - hs)); g.closePath();
+  if (it.d) { g.globalAlpha = alpha * .35; g.fill(); g.globalAlpha = alpha; g.strokeStyle = c; g.lineWidth = 2.4 * LK; g.setLineDash([6, 5]); g.stroke(); g.setLineDash([]); } else g.fill();
+  g.restore();
+}
+function mirror(g, o, it) {
+  // arc of a circle: centre (cx, cy), radius R, centred on direction `a0` (degrees, 0 = to the right, y down), half opening `h`; hatch on the back
+  const { cx, cy, R } = it, a0 = it.a0 * Math.PI / 180, h = it.h * Math.PI / 180, back = it.back || 1;
+  g.save(); g.strokeStyle = o.ink; g.lineWidth = (it.w || 5.5) * LK; g.lineCap = 'round';
+  g.beginPath(); g.arc(cx, cy, R, a0 - h, a0 + h); g.stroke();
+  g.lineWidth = 2.4 * LK;
+  const n = Math.max(6, Math.round(R * h * 2 / 22));
+  for (let i = 0; i <= n; i++) {
+    const a = a0 - h + (2 * h) * i / n, px = cx + R * Math.cos(a), py = cy + R * Math.sin(a);
+    const dx = Math.cos(a) * back, dy = Math.sin(a) * back, tx = -Math.sin(a), ty = Math.cos(a);
+    g.beginPath(); g.moveTo(px, py); g.lineTo(px + (dx + tx * .75) * 15, py + (dy + ty * .75) * 15); g.stroke();
+  }
+  g.restore();
+}
+function planeMirror(g, o, it) {                              // a straight mirror from (x1,y1) to (x2,y2); the back is on the right of the direction of travel
+  const { x1, y1, x2, y2 } = it, L = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / L, uy = (y2 - y1) / L, nx = -uy * (it.back || 1), ny = ux * (it.back || 1);
+  g.save(); g.strokeStyle = o.ink; g.lineWidth = (it.w || 5.5) * LK; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); g.lineWidth = 2.4 * LK;
+  const n = Math.floor(L / 20);
+  for (let i = 0; i <= n; i++) {
+    const px = x1 + ux * (L * i / n), py = y1 + uy * (L * i / n);
+    g.beginPath(); g.moveTo(px, py); g.lineTo(px + (nx + ux * .8) * 16, py + (ny + uy * .8) * 16); g.stroke();
+  }
+  g.restore();
+}
+function lens(g, o, it) {
+  const { x, y0, y1 } = it, t = it.t || 15, ym = (y0 + y1) / 2;
+  g.save(); g.fillStyle = COL.lensf; g.strokeStyle = COL.lensl; g.lineWidth = 3 * LK; g.lineJoin = 'round';
+  g.beginPath();
+  if (it.kd === 'c') {                                        // diverging: thin in the middle
+    const w = t * .22;
+    g.moveTo(x - t, y0); g.lineTo(x + t, y0); g.quadraticCurveTo(x + 2 * w - t, ym, x + t, y1); g.lineTo(x - t, y1); g.quadraticCurveTo(x - 2 * w + t, ym, x - t, y0);
+  } else {                                                     // converging: thick in the middle
+    g.moveTo(x, y0); g.quadraticCurveTo(x + 2 * t, ym, x, y1); g.quadraticCurveTo(x - 2 * t, ym, x, y0);
+  }
+  g.closePath(); g.fill(); g.stroke();
+  g.strokeStyle = 'rgba(59,127,196,.55)'; g.lineWidth = 2 * LK; g.setLineDash([6, 6]);
+  g.beginPath(); g.moveTo(x, y0 - 8); g.lineTo(x, y1 + 8); g.stroke(); g.setLineDash([]);
+  g.restore();
+}
+function slab(g, o, it) {                                     // a block of water / glass / oil
+  const { x, y, w, h } = it, k = it.fl || 'water';
+  const gr = g.createLinearGradient(0, y, 0, y + h);
+  if (k === 'water') { gr.addColorStop(0, '#cfe7fb'); gr.addColorStop(1, '#8cc0ee'); }
+  else if (k === 'glass') { gr.addColorStop(0, '#dff1fb'); gr.addColorStop(1, '#b8dcf3'); }
+  else if (k === 'oil') { gr.addColorStop(0, '#f6ecc2'); gr.addColorStop(1, '#ead891'); }
+  else { gr.addColorStop(0, '#eef5fc'); gr.addColorStop(1, '#dbe8f6'); }
+  g.save(); g.fillStyle = gr; g.fillRect(x, y, w, h);
+  if (it.edge !== 0) { g.strokeStyle = 'rgba(40,70,120,.55)'; g.lineWidth = 2 * LK; g.beginPath(); g.moveTo(x, y); g.lineTo(x + w, y); g.stroke(); }
+  g.restore();
+}
+function poly(g, o, it, alpha) {
+  const P = it.p; g.save(); g.globalAlpha = alpha; g.lineJoin = 'round';
+  g.beginPath(); g.moveTo(P[0], P[1]); for (let i = 2; i < P.length; i += 2) g.lineTo(P[i], P[i + 1]); if (it.z) g.closePath();
+  if (it.f) { g.fillStyle = col(o, it.f); g.fill(); }
+  if (it.c !== 0) { g.strokeStyle = col(o, it.c); g.lineWidth = (it.w || 3) * LK; g.setLineDash(it.d ? it.d.map((v) => v * LK) : []); g.stroke(); }
+  g.restore();
+}
+function badge(g, o, it, alpha) {                             // the number of a ray in a small coloured disc
+  const c = col(o, it.c || 'ray');
+  g.save(); g.globalAlpha = alpha; g.fillStyle = c; g.beginPath(); g.arc(it.x, it.y, 14, 0, TAU); g.fill();
+  g.fillStyle = '#fff'; g.font = `700 20px ${MT}`; g.direction = 'ltr'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(it.s, it.x, it.y + 1.5); g.restore();
+}
+function eye(g, o, it, alpha) {
+  const { x, y } = it, s = it.z || 1;
+  g.save(); g.globalAlpha = alpha; g.translate(x, y); g.scale(s * (it.fl ? -1 : 1), s);
+  g.fillStyle = '#fff'; g.strokeStyle = o.ink; g.lineWidth = 3 * LK;
+  g.beginPath(); g.moveTo(-26, 0); g.quadraticCurveTo(0, -24, 26, 0); g.quadraticCurveTo(0, 24, -26, 0); g.closePath(); g.fill(); g.stroke();
+  g.fillStyle = '#2a4a8a'; g.beginPath(); g.arc(4, 0, 10, 0, TAU); g.fill(); g.fillStyle = '#000'; g.beginPath(); g.arc(6, 0, 4.5, 0, TAU); g.fill();
+  g.restore();
+}
+
+function drawItem(g, o, it, p) {
+  switch (it.k) {
+    case 'ln': lineP(g, it.x1, it.y1, it.x2, it.y2, it.w || 3, col(o, it.c), it.d); break;
+    case 'ar': { const c = col(o, it.c), a = Math.atan2(it.y2 - it.y1, it.x2 - it.x1), hs = it.h || 17;
+      lineP(g, it.x1, it.y1, it.x2 - Math.cos(a) * hs * .6, it.y2 - Math.sin(a) * hs * .6, it.w || 3, c, it.d); head(g, it.x2, it.y2, a, hs, c); break; }
+    case 'dm': { const c = col(o, it.c), a = Math.atan2(it.y2 - it.y1, it.x2 - it.x1), hs = it.h || 14;      // a dimension arrow with a head at both ends
+      lineP(g, it.x1, it.y1, it.x2, it.y2, it.w || 2.4, c, it.d); head(g, it.x2, it.y2, a, hs, c); head(g, it.x1, it.y1, a + Math.PI, hs, c); break; }
+    case 'pl': poly(g, o, it, p); break;
+    case 'ci': g.save(); g.globalAlpha = p; g.beginPath(); g.arc(it.x, it.y, it.r, 0, TAU);
+      if (it.f) { g.fillStyle = col(o, it.f); g.fill(); }
+      if (it.c !== 0) { g.strokeStyle = col(o, it.c); g.lineWidth = (it.w || 2.5) * LK; g.stroke(); } g.restore(); break;
+    case 'arc': g.save(); g.globalAlpha = p; g.strokeStyle = col(o, it.c); g.lineWidth = (it.w || 2.6) * LK; g.setLineDash(it.d ? it.d.map((v) => v * LK) : []);
+      g.beginPath(); g.arc(it.x, it.y, it.r, it.a0 * Math.PI / 180, it.a1 * Math.PI / 180); g.stroke(); g.restore(); break;
+    case 'tx': txt(g, o, it, p); break;
+    case 'cap': cap(g, o, it, p); break;
+    case 'ray': ray(g, o, it, p); break;
+    case 'bd': badge(g, o, it, p); break;
+    case 'ob': objArrow(g, o, it, p); break;
+    case 'mr': mirror(g, o, it); break;
+    case 'pm': planeMirror(g, o, it); break;
+    case 'ls': lens(g, o, it); break;
+    case 'sl': slab(g, o, it); break;
+    case 'ey': eye(g, o, it, p); break;
+    case 'dot': g.save(); g.globalAlpha = p; g.fillStyle = col(o, it.c); g.beginPath(); g.arc(it.x, it.y, it.r || 6, 0, TAU); g.fill(); g.restore(); break;
+    default: break;
+  }
+}
+
+export function sceneCycle(sc) { return T0 + (sc.n || 0) * (sc.D || 2.2) + HOLD; }
+export function drawScene(sc, g, o, tm) {
+  const D = sc.D || 2.2, n = sc.n || 0, Tc = sceneCycle(sc), u = tm % Tc;
+  g.save();
+  if (sc.bg) { g.fillStyle = sc.bg; g.fillRect(0, 0, sc.W, sc.H); }
+  for (const it of sc.items) {
+    let p = 1;
+    if (it.st) {
+      const pk = clamp((u - T0 - (it.st - 1) * D) / D, 0, 1);
+      const isRay = it.k === 'ray';
+      const a = it.a ?? (isRay ? 0 : .74), b = it.b ?? (isRay ? .78 : .92);
+      p = clamp((pk - a) / (b - a), 0, 1);
+      if (!isRay) p = ss(p);
+    }
+    if (p <= 0) continue;
+    drawItem(g, o, it, p);
+  }
+  g.restore();
+}
+// the registry entry of a figure made from data
+export function sceneAnim(sc, bw) {
+  const rest = T0 + (sc.n || 0) * (sc.D || 2.2) + HOLD * .5;
+  return { W: sc.W, H: sc.H, rest, bw: bw || 520, draw: (g, o, tm) => drawScene(sc, g, o, tm) };
+}
