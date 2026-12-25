@@ -4,7 +4,7 @@ Every picture of the booklet that is a diagram is redrawn here as vector graphic
 FIGS maps the media name of the old picture to a function that returns (svg_string, width_px).
 The captions that were part of the old pictures are part of the redraw as well (so that both versions can be compared).
 """
-import math
+import math, re
 
 # ------------------------------------------------------------------ small helpers
 RED, RED_D = '#e8432c', '#a62412'
@@ -13,7 +13,22 @@ BLUE, BLUE_D = '#4a9fd8', '#1d5f94'
 INK = 'var(--ink)'
 
 
+LINE_K = 1.45          # every stroke is made this much thicker (the drawings were too thin)
+
+
+def _bold(body):
+    """heavier lettering: Kurdish labels bold, the math letters semi-bold, and thicker strokes"""
+    body = re.sub(r'stroke-width="([\d.]+)"', lambda m: f'stroke-width="{float(m.group(1)) * LINE_K:.2f}"', body)
+    def txt(m):
+        tag = m.group(0)
+        if 'font-weight' in tag:
+            return tag
+        return tag.replace('<text ', '<text font-weight="%s" ' % ('600' if ' mt' in m.group(1) else '700'), 1)
+    return re.sub(r'<text class="([^"]*)"[^>]*>', txt, body)
+
+
 def svg(w, h, body, label='', defs=''):
+    body = _bold(body)
     return (f'<svg viewBox="0 0 {w} {h}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{label}" class="dg">'
             f'<defs>{defs}</defs>{body}</svg>')
 
@@ -53,6 +68,7 @@ def path(d, sw=2, color=None, fill='none', dash=None, extra=''):
 
 
 def arrow(x1, y1, x2, y2, sw=2.6, head=12, color=None, dash=None):
+    head = head * 1.15
     ang = math.atan2(y2 - y1, x2 - x1)
     bx, by = x2 - head * 0.85 * math.cos(ang), y2 - head * 0.85 * math.sin(ang)
     l = math.radians(24)
@@ -92,7 +108,7 @@ def coil(cx, y0, y1, r, turns, sw=2.6, color='#7a3b2a', back='#d9b3a6', e=None):
     s = ''
     for seg, front in out:
         d = 'M' + ' L'.join(f'{f(x)},{f(y)}' for x, y, _ in seg)
-        s += path(d, sw if front else sw * 0.8, color if front else back)
+        s += path(d, sw * 1.3 if front else sw * 1.05, color if front else back)
     return s
 
 
@@ -548,8 +564,8 @@ def fig_two_systems():
 
 FIGS = {
     's2-01': fig_force_curve, 's2-15': fig_force_curve,
-    's2-02': fig_ionic, 's2-03': fig_covalent, 's2-04': fig_metallic, 's2-05': fig_cube,
+    's2-02': fig_ionic, 's2-04': fig_metallic, 's2-05': fig_cube,
     's2-07': fig_rod, 's2-08': fig_rod_nocap, 's2-09': fig_shear_nocap, 's2-17': fig_shear,
-    's2-10': fig_hooke_graph, 's2-11': fig_two_wires, 's2-12': fig_series, 's2-13': fig_parallel,
-    's2-14': fig_thick_thin, 's2-16': fig_block_a, 's2-18': fig_pack_sq, 's2-19': fig_pack_hex, 's2-20': fig_two_systems,
+    's2-10': fig_hooke_graph, 's2-11': fig_two_wires, 
+    's2-14': fig_thick_thin, 's2-16': fig_block_a, 's2-18': fig_pack_sq, 's2-19': fig_pack_hex, 
 }

@@ -181,6 +181,31 @@
    "op": "extract",
    "id": "s2-0315",
    "at": "<span class=\"bdg\"[^>]*>\\s*١٠"
+  },
+  {
+   "op": "cut",
+   "id": "s2-0095",
+   "at": "<span class=\"c\" style=\"--cl:#00b050;--cd:#70ffb1\">تیبینی/"
+  },
+  {
+   "op": "cut",
+   "id": "s2-0100",
+   "at": "<span class=\"c\" style=\"--cl:#ff0000;--cd:#ff7070\">بۆندی هاوبەش:"
+  },
+  {
+   "op": "before",
+   "id": "s2-0099",
+   "ref": "s2-0101"
+  },
+  {
+   "op": "before",
+   "id": "s2-0099n",
+   "ref": "s2-0101"
+  },
+  {
+   "op": "note",
+   "a": "s2-0095b",
+   "b": "s2-0100"
   }
  ],
  "s3": [

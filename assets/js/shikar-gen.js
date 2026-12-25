@@ -7,6 +7,7 @@
 //   4. the worker (shikar-engine.js) works out the pen strokes and timing of every page
 import { renderBlock, fitOne, fitTable, fitInline, isGivenBg } from './render.js';
 import { mediaUrl, BASE } from './store.js';
+import { animFontsReady } from './anim.js';
 import { FONT_SETS, DEFAULT_FONT } from './shikar-fonts.js';
 
 export const PAGE_W = 1080;
@@ -137,6 +138,7 @@ async function openSession(blocks, fk, onStage) {
   const F = FONT_SETS[fk];
   onStage('font');
   const f = await faces(fk);
+  await animFontsReady();                              // the live drawings (animations) are inked from a picture of their resting frame
   const CSS = css(f, F);
   const fr = document.createElement('iframe');
   fr.setAttribute('aria-hidden', 'true');

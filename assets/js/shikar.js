@@ -5,7 +5,7 @@ import { $, $$, h, esc, toast, confirmBox } from './ui.js';
 import { generate, MAX_PAGES } from './shikar-gen.js';
 import { settings } from './store.js';
 import { getFont, setFont, fontChips, BOARD } from './shikar-fonts.js';
-import { drawAnim } from './anim.js';
+import { drawAnim, animRest } from './anim.js';
 
 const VW = 1080, VH = 1920;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -432,7 +432,7 @@ function mountPlayer(host, P, title, onClose, onFont) {
   }
   // live drawings: once the pen has finished one it is repainted every frame (moving while it is "on")
   const anims = new Map();                                // 'page:index' -> { on, tm }
-  const animOf = (i, k) => { const key = i + ':' + k; let a = anims.get(key); if (!a) { a = { on: false, tm: 0 }; anims.set(key, a); } return a; };
+  const animOf = (i, k) => { const key = i + ':' + k; let a = anims.get(key); if (!a) { a = { on: false, tm: animRest(pg[i].anims[k].k), ran: false }; anims.set(key, a); } return a; };
   const animLive = (i, a) => tpOf(i) >= a.t1 - 1e-3;
   function drawAnims(i, p) {
     (p.anims || []).forEach((a, k) => {
@@ -453,7 +453,7 @@ function mountPlayer(host, P, title, onClose, onFont) {
       for (let k = 0; k < L.length; k++) {
         const a = L[k], [x0, y0, x1, y1] = a.r;
         if (!animLive(i, a)) continue;
-        if (pp.x >= x0 && pp.x <= x1 && pp.y >= G[i] + y0 && pp.y <= G[i] + y1) { const st = animOf(i, k); st.on = !st.on; dirty = true; return true; }
+        if (pp.x >= x0 && pp.x <= x1 && pp.y >= G[i] + y0 && pp.y <= G[i] + y1) { const st = animOf(i, k); st.on = !st.on; if (st.on && !st.ran) { st.ran = true; st.tm = 0; } dirty = true; return true; }
       }
     }
     return false;
@@ -505,7 +505,7 @@ function mountPlayer(host, P, title, onClose, onFont) {
   // ---------- main loop
   let last = performance.now(), sbTimer = 0;
   const mmss = (x) => { const s = Math.max(0, Math.round(x)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
-  wrap._sk = { anims: () => pg.map((p, i) => (p.anims || []).map((a, k) => ({ r: a.r, t1: a.t1, G: G[i], on: !!anims.get(i + ':' + k)?.on, tm: anims.get(i + ':' + k)?.tm || 0 }))), tapAt: (x, y) => tapAnim({ x, y }), off, D, TURN, G, TOT, SP, pauseMode: () => pauseMode, setPause: (m) => { pauseMode = m; }, holding: () => holding, zoom: (z) => { view.z = clamp(z, minZ(), 4); follow = false; cam = null; clampView(); dirty = true; return view.z; }, look: (y) => { follow = false; cam = null; view.y = y; clampView(); dirty = true; return view.y; }, pageH: () => pg.map((p) => p.h), phases: () => pg.map((p) => p.phase), pages: NP, view: () => ({ ...view }), speed: (v) => setSpeed(v), speedLabel: () => q('.spv').textContent, time: () => t, playing: () => playing, tap: () => tapToggle(), seek: (x) => jump(x), pen: () => penPos(), strokes: () => SB.map((a) => a.map((k) => k.pts.map((p) => ({ x: p.x, y: p.y })))), tool: () => tool, setTool: (k) => setTool(k) };   // for tests
+  wrap._sk = { anims: () => pg.map((p, i) => (p.anims || []).map((a, k) => ({ r: a.r, t1: a.t1, G: G[i], on: !!anims.get(i + ':' + k)?.on, tm: anims.get(i + ':' + k)?.tm ?? null, kind: a.k }))), tapAt: (x, y) => tapAnim({ x, y }), off, D, TURN, G, TOT, SP, pauseMode: () => pauseMode, setPause: (m) => { pauseMode = m; }, holding: () => holding, zoom: (z) => { view.z = clamp(z, minZ(), 4); follow = false; cam = null; clampView(); dirty = true; return view.z; }, look: (y) => { follow = false; cam = null; view.y = y; clampView(); dirty = true; return view.y; }, pageH: () => pg.map((p) => p.h), phases: () => pg.map((p) => p.phase), pages: NP, view: () => ({ ...view }), speed: (v) => setSpeed(v), speedLabel: () => q('.spv').textContent, time: () => t, playing: () => playing, tap: () => tapToggle(), seek: (x) => jump(x), pen: () => penPos(), strokes: () => SB.map((a) => a.map((k) => k.pts.map((p) => ({ x: p.x, y: p.y })))), tool: () => tool, setTool: (k) => setTool(k) };   // for tests
   const seekEl = q('.seek'), tmA = q('.tm-a');
   let seeking = false;
   q('.tm-b').textContent = mmss(D);
@@ -542,7 +542,7 @@ function mountPlayer(host, P, title, onClose, onFont) {
 
   // ---------- controls
   function jump(v) {
-    if (v < t - 1e-6) anims.forEach((st) => { st.on = false; st.tm = 0; });      // going back: the drawings start again from rest
+    if (v < t - 1e-6) anims.clear();      // going back: the drawings start again from rest
     t = clamp(v, 0, D); follow = true; dirty = true; cam = null; snapCam = true; hold(false);
     view.z = clamp(view.z, minZ(), 4);
     syncTime();

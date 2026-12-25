@@ -424,7 +424,7 @@ math .mb{font-weight:bold}
 .b-img img{max-width:100%;height:auto;display:block;margin:0 auto;border-radius:12px;background:#fff;cursor:zoom-in}
 .b-img.b-svg{background:transparent}
 .b-img.vold,.b-img.vnew,.b-img.b-anim{position:relative}
-.b-anim{border:1px solid var(--line);border-radius:14px;padding:6px;background:var(--paper2)}
+.b-anim{border:1px solid var(--line);border-radius:14px;padding:26px 6px 6px;background:var(--paper2)}
 .b-anim .anim-cv{width:100%;height:auto;display:block;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .b-anim .anim-hint{display:block;margin:4px auto 6px;width:max-content;max-width:90%;font-weight:600;font-size:12px;line-height:1;color:var(--accent);padding:5px 12px;border-radius:99px;background:color-mix(in srgb,var(--accent) 12%,transparent);pointer-events:none}
 .b-anim.ran .anim-hint{display:none}

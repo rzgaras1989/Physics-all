@@ -234,11 +234,11 @@ function kidsInto(el, kids, ctx) {
 }
 
 // a small tag on a picture that exists in two versions (the original picture and the redrawn SVG)
-function verChip(el, ver) {
+function verChip(el, ver, live, photo) {
   el.classList.add(ver === 'old' ? 'vold' : 'vnew');
   const c = document.createElement('span');
   c.className = 'vchip';
-  c.textContent = ver === 'old' ? 'وێنەی کۆن' : 'وێنەی نوێ (SVG)';
+  c.textContent = ver === 'old' ? 'وێنەی کۆن' : live ? 'وێنەی نوێ · ئەنیمەیشن' : photo ? 'وێنەی نوێ · باشترکراو' : 'وێنەی نوێ (SVG)';
   el.appendChild(c);
 }
 
@@ -283,7 +283,7 @@ export function renderBlock(b, ctx) {
       el.appendChild(img);
       if (b.cap) { const fc = document.createElement('figcaption'); fc.innerHTML = b.cap; el.appendChild(fc); }
       ctx.loadImage?.(img, b.m);
-      if (b.ver) verChip(el, b.ver);
+      if (b.ver) verChip(el, b.ver, false, true);
       break;
     }
     case 'anim': {
@@ -291,6 +291,7 @@ export function renderBlock(b, ctx) {
       el.className = 'b-img b-anim';
       el.style.setProperty('--w', (b.w || 300) + 'px');
       mountAnim(el, b, ctx);
+      if (b.ver) verChip(el, b.ver, true);
       break;
     }
     case 'svg': {
@@ -312,7 +313,7 @@ export function renderBlock(b, ctx) {
     case 'note': {
       el = document.createElement('div');
       el.className = 'b-box note-box';
-      el.innerHTML = `<div class="note-tag">${icon('note')}<span>${b.title || 'تێبینی'}</span></div>`;
+      el.innerHTML = b.title === '' ? '' : `<div class="note-tag">${icon('note')}<span>${b.title || 'تێبینی'}</span></div>`;
       kidsInto(el, b.kids, ctx);
       if (b.h) { const p = document.createElement('div'); p.className = 'b-p'; p.innerHTML = b.h; prepText(p); el.appendChild(p); }
       break;

@@ -421,14 +421,16 @@ def build(name, orig):
     if name == 's6-13': return lens_table(idg)
     return None
 
-PHOTOS = {'s2-06': 's2-06u'}
+PHOTOS = {n: n + 'u' for n in ('s2-06', 's1-01', 's3-01', 's3-02', 's3-04', 's3-05', 's3-06', 's3-07', 's3-10', 's3-12', 's3-17', 's3-20')}
+ANIM_TWINS = {'s2-03': ('covalent', 480), 's2-12': ('series', 420), 's2-13': ('parallel', 400), 's2-20': ('two', 520),
+              's3-04': ('boat', 420), 's3-08': ('jack', 520), 's3-15': ('flow', 480), 's3-21': ('immerse', 300), 's3-23': ('balloon', 380), 's3-24': ('buoy', 420)}   # media name -> (animation kind, width)
 _TW = None
 def _twins():
     """hand-drawn SVG versions that are shown next to the original picture (old kept, new added)"""
     global _TW
     if _TW is None:
-        import svg_s2
-        _TW = dict(svg_s2.FIGS)
+        import svg_s2, svg_s3
+        _TW = dict(svg_s2.FIGS); _TW.update(svg_s3.FIGS)
     return _TW
 
 def apply(blocks):
@@ -440,22 +442,25 @@ def apply(blocks):
             if b.get('t') == 'diagram' and b['id'] in BY_ID:
                 r = BY_ID[b['id']](IdGen(b['id']))[0]; r['id'] = b['id']
                 done.append(b['id']); out.append(r); continue
-            if b.get('t') == 'img' and b['m'] in PHOTOS:        # a photo: only the quality is raised (3x Lanczos, light denoise, sharpening)
+            if b.get('t') == 'img' and (b['m'] in PHOTOS or b['m'] in ANIM_TWINS):
                 old = dict(b); old['ver'] = 'old'
-                new = dict(b); new.update({'id': b['id'] + 'n', 'm': PHOTOS[b['m']], 'ver': 'new'})
-                done.append(b['m'] + '+hq')
-                out.extend([old, new]); continue
+                out.append(old)
+                if b['m'] in PHOTOS:                              # a photo: only the quality is raised (3x Lanczos, light denoise, sharpening)
+                    new = dict(b); new.update({'id': b['id'] + 'n', 'm': PHOTOS[b['m']], 'ver': 'new'})
+                    done.append(b['m'] + '+hq'); out.append(new)
+                if b['m'] in ANIM_TWINS:                          # a figure that moves when it is touched (drawn live, see assets/js/anim.js)
+                    kind, aw = ANIM_TWINS[b['m']]
+                    nid = b['id'] + ('a' if b['m'] in PHOTOS else 'n')
+                    out.append({'id': nid, 't': 'anim', 'k': kind, 'w': max(b.get('w') or 0, aw), 'ver': 'new'})
+                    done.append(b['m'] + '+anim')
+                continue
             if b.get('t') == 'img' and b['m'] in _twins():
                 fn = _twins()[b['m']]
                 svg_s, fw = fn()
                 old = dict(b); old['ver'] = 'old'
                 new = {'id': b['id'] + 'n', 't': 'svg', 'h': svg_s, 'w': max(b.get('w') or 0, fw), 'ver': 'new'}
                 done.append(b['m'] + '+svg')
-                out.extend([old, new])
-                if b['m'] == 's2-20':                      # a test: the spring that moves when it is touched
-                    out.append({'id': b['id'] + 'a', 't': 'anim', 'k': 'spring', 'w': 260,
-                                'cap': '<b>ئەنیمەیشنی تاقیکاری:</b> دوو سپرینگی دوایەک و کێشێک. دەست لێبدە دەست بە جووڵە دەکات، دووبارە دەست لێبدە دەوەستێت.'})
-                continue
+                out.extend([old, new]); continue
             if b.get('t') == 'img':
                 rep = build(b['m'], b)
                 if rep is not None:
