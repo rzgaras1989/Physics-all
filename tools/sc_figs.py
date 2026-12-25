@@ -6,6 +6,7 @@ import sc_more2 as M2
 import sc_more3 as M3
 import sc_more4 as M4
 import sc_more5 as M5
+import sc_more6 as M6
 
 LAB = 'دۆخی'
 CASES = [
@@ -133,6 +134,14 @@ def build(name, idg, orig):
                 figcap(idg, '18-4', 'لەگەڵ کشانی خێرایی گازی ناو بوتڵەکەدا وزەی ناوەکی نزمدەبێتەوە ئەم وزەیەش بە شێوەی ئیشی بەڕێکراو دەچێت بۆ هەوای دەرەوەی بوتڵەکە.')]
     if name == 's4-17': return [_a(idg, M5.block_wall_fig(), 600), figcap(idg, '24-4', '')]
     if name == 's4-18': return [_a(idg, M5.heat_fig('g18'), 600), figcap(idg, '25-4', '')]
+    if name == 's5-27': return [_a(idg, M6.huygens_circ_fig(), 440)]
+    if name == 's5-28': return [_a(idg, M6.two_mirror_angle_fig(), 440)]
+    if name == 's6-09': return [_a(idg, M6.lens_pair_fig(), 700)]
+    if name == 's5-06':
+        return [{'id': idg(), 't': 'img', 'm': 's5-06cu', 'w': orig.get('w') or 191, 'hh': int((orig.get('w') or 191) * 560 / 379), 'f': 1},
+                figcap(idg, '5-5', 'ئاوێنە بەنزیکی هەموو ئەو تیشکانە دەداتەوە کە دەکەونە سەری بۆیە کرداری دروست بوونی چەند وێنەیەک بۆ یەک تەن لە نێوان دوو ئاوێنەدا ئاسان دەکات.')]
+    if name == 's7-01': return [_a(idg, M6.leaf_fig(), 560)]
+    if name == 's7-04': return [_a(idg, M6.tube_fig(), 640)]
     if name == 's7-02': return [_a(idg, M4.rgb_fig(), 400)]
     if name == 's7-03': return [_a(idg, M4.cmy_fig(), 400)]
     if name == 's7-05': return [_a(idg, M4.two_polaroids_fig(), 620)]

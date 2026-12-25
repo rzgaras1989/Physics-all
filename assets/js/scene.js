@@ -234,6 +234,25 @@ function emwave(g, o, it, p, t) {                               // E (vertical) 
   g.restore();
   lineP(g, x0 - 10, y, x1 + 16, y, 3.2, col(o, 'ink'), null); head(g, x1 + 34, y, 0, 18, col(o, 'ink'));
 }
+function ewave(g, o, it, p, t) {                               // trains of a light wave: E (blue) and B (green) oscillate in a plane turned by th degrees about the axis; the trains travel to the right
+  const { x0, x1, y, lam } = it, Ae = it.Ae || 40, Ab = it.Ab || 32, sp = it.sp || 0, Lp = it.Lp || lam * 3.4, du = it.du || .78, fl = it.fl || 5;
+  const th = (it.th || 0) * Math.PI / 180, cs = Math.cos(th), sn = Math.sin(th), vx = it.vx ?? .55, vy = it.vy ?? .3;
+  const ex = sn * vx, ey = -cs + sn * vy, bx = cs * vx, by = sn + cs * vy;                 // the screen directions of E and B (u = up, v = oblique)
+  const ph = (x) => TAU * ((x - x0) / lam - t * sp / lam + (it.ph || 0));
+  const env = (x) => { let f = (((x - x0 - t * sp - (it.sh || 0)) / Lp) % 1 + 1) % 1; return (f < du ? Math.sin(Math.PI * f / du) : 0) * ss(clamp((x - x0) / 46, 0, 1)) * ss(clamp((x1 - 12 - x) / 60, 0, 1)); };
+  const cE = col(o, it.ce || '#1e6fd9'), cB = col(o, it.cb || '#22a35a'), cA = col(o, it.ca || '#d11524');
+  g.save(); g.globalAlpha = p; g.lineCap = 'round'; g.lineJoin = 'round';
+  const one = (A, dx, dy, c) => {
+    g.strokeStyle = c; g.lineWidth = 1.7 * LK; g.globalAlpha = p * .5;
+    for (let x = x0; x <= x1; x += fl) { const s = env(x) * A * Math.sin(ph(x)); if (Math.abs(s) < .8) continue; g.beginPath(); g.moveTo(x, y); g.lineTo(x + dx * s, y + dy * s); g.stroke(); }
+    g.globalAlpha = p; g.lineWidth = 3.6 * LK; g.beginPath();
+    for (let x = x0, k = 0; x <= x1 + .1; x += 2, k++) { const s = env(x) * A * Math.sin(ph(x)); if (!k) g.moveTo(x + dx * s, y + dy * s); else g.lineTo(x + dx * s, y + dy * s); }
+    g.stroke();
+  };
+  one(Ab, bx, by, cB); one(Ae, ex, ey, cE);
+  g.globalAlpha = p; lineP(g, x0, y, x1 - 10, y, 3.4, cA, null); head(g, x1 + 8, y, 0, 18, cA);
+  g.restore();
+}
 function wfronts(g, o, it, p, t) {                             // a family of travelling wave fronts that meet the line y = y0 at x = x0 + k*Lam + V*t, drawn as segments (dx, dy)*len inside a clip box
   const [bx0, by0, bx1, by1] = it.box;
   g.save(); g.globalAlpha = p; g.beginPath(); g.rect(bx0, by0, bx1 - bx0, by1 - by0); g.clip();
@@ -350,6 +369,7 @@ function drawItem0(g, o, it, p, t) {
     case 'wf': wfronts(g, o, it, p, t); break;
     case 'wv': wave(g, o, it, p, t); break;
     case 'emw': emwave(g, o, it, p, t); break;
+    case 'ew': ewave(g, o, it, p, t); break;
     case 'ln': lineP(g, it.x1, it.y1, it.x2, it.y2, it.w || 3, col(o, it.c), it.d); break;
     case 'ar': { const c = col(o, it.c), a = Math.atan2(it.y2 - it.y1, it.x2 - it.x1), hs = it.h || 17;
       lineP(g, it.x1, it.y1, it.x2 - Math.cos(a) * hs * .6, it.y2 - Math.sin(a) * hs * .6, it.w || 3, c, it.d); head(g, it.x2, it.y2, a, hs, c); break; }

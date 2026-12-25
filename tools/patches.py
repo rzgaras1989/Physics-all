@@ -427,7 +427,7 @@ def build(name, orig):
     import sc_figs
     return sc_figs.build(name, idg, orig)
 
-PHOTOS = {n: n + 'u' for n in ('s4-05', 's4-13', 's4-14', 's2-06', 's1-01', 's3-01', 's3-02', 's3-04', 's3-05', 's3-06', 's3-07', 's3-10', 's3-12', 's3-17', 's3-20')}
+PHOTOS = {n: n + 'u' for n in ('s4-05', 's4-13', 's4-14', 's2-06', 's1-01', 's3-01', 's3-02', 's3-04', 's3-05', 's3-06', 's3-07', 's3-10', 's3-12', 's3-17', 's3-20', 's5-11', 's5-12', 's5-24', 's5-29', 's6-01', 's7-06')}
 ANIM_TWINS = {'s2-03': ('covalent', 480), 's2-12': ('series', 420), 's2-13': ('parallel', 400), 's2-20': ('two', 520),
               's3-04': ('boat', 420), 's3-08': ('jack', 520), 's3-15': ('flow', 480), 's3-21': ('immerse', 300), 's3-23': ('balloon', 380), 's3-24': ('buoy', 420)}   # media name -> (animation kind, width)
 _TW = None
