@@ -5,7 +5,7 @@
 //   3. per page: snap text lines to the ruled lines, collect where every word / formula part is
 //      (writing order = reading order), draw the page to a bitmap
 //   4. the worker (shikar-engine.js) works out the pen strokes and timing of every page
-import { renderBlock, fitOne, fitInline } from './render.js';
+import { renderBlock, fitOne, fitInline, isGivenBg } from './render.js';
 import { mediaUrl, BASE } from './store.js';
 import { FONT_SETS, DEFAULT_FONT } from './shikar-fonts.js';
 
@@ -37,6 +37,8 @@ async function faces(key) {
   return css;
 }
 
+// the given data (known values) are written in a purple, without a box
+const GIVEN_INK = '#4a2bc4';
 const css = (f, F) => f + `
 html,body{margin:0;background:transparent}
 .bp,.bp *{box-sizing:border-box}
@@ -47,6 +49,10 @@ html,body{margin:0;background:transparent}
 .bp .lt{unicode-bidi:isolate;direction:ltr}
 .bp .bdg{padding:0 12px;margin:0 6px;font-weight:700;box-decoration-break:clone;color:var(--tl,#1c1e2c)}
 .bp .lab{color:#d11a1a}
+.bp .given{color:${GIVEN_INK}}
+.bp .bdg.given{padding:0;margin:0;color:${GIVEN_INK}}
+.bp .gap{display:inline-block;width:1.4em}
+.bp .given .gap{width:2.4em}
 .bp .mrun{unicode-bidi:isolate}
 .bp .pr{display:inline-block;width:0;height:0;vertical-align:baseline}
 .bp math{font-family:AR,LAT,PPG,PPM,serif;font-size:1.04em}
@@ -91,6 +97,8 @@ const hex = (s) => {
 const hasArabic = (s) => /[\u0600-\u06ff]/.test(s);
 const blobToData = (blob) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(blob); });
 
+// the first line of a solution is often the given data: its label then stands alone on the line above it
+const startsWithGiven = (k) => isGivenBg(k.bg) || (k.t === 'p' && /^\s*<span class="bdg"[^>]*--bl:\s*#(f2dbdb|e5b8b7)/i.test(k.h || ''));
 // a solution is written out in the page: its label first, then everything inside it
 export function flatten(blocks) {
   const out = [];
@@ -98,7 +106,7 @@ export function flatten(blocks) {
     if (b.t === 'sol') {
       const label = (b.label || (b.kind === 'ans' ? 'وەڵام' : 'شیکار')) + ' /';
       const kids = flatten(b.kids || []);
-      if (kids.length && kids[0].t === 'p') kids[0] = { ...kids[0], h: `<span class="lab">${label}</span> ` + kids[0].h };
+      if (kids.length && kids[0].t === 'p' && !startsWithGiven(kids[0])) kids[0] = { ...kids[0], h: `<span class="lab">${label}</span> ` + kids[0].h };
       else out.push({ id: (b.id || 'sol') + '-l', t: 'p', h: `<span class="lab">${label}</span>` });
       out.push(...kids);
     } else if (b.t === 'hr') continue;
@@ -303,7 +311,7 @@ async function pageOf(S, kids, [a, b]) {
       const c = markOf(n, '--bgl');
       if (c) for (const r of n.getClientRects()) push({ k: 'mark', r: R(r), c, bands: r.height > 50 ? 2 : 1 });
     }
-    if (n.classList.contains('bdg')) {
+    if (n.classList.contains('bdg') && !n.classList.contains('given')) {
       const c = markOf(n, '--bl');
       if (c) for (const r of n.getClientRects()) push({ k: 'mark', r: R(r), c, bands: 1 });
     }

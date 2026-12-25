@@ -436,6 +436,12 @@ input[type=range]{accent-color:var(--primary);width:100%}
 [data-theme=dark] .c{color:var(--cd)}
 .bdg{background:var(--bl);color:var(--tl);padding:.05em .55em;border-radius:8px;margin:0 .1em;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 [data-theme=dark] .bdg{background:var(--bd);color:var(--td)}
+/* the given data (known values): no pink box, purple writing, clearly apart from each other */
+:root{--given:#4a2bc4}
+[data-theme=dark]{--given:#c4a6f2}
+.given,.bdg.given,[data-theme=dark] .bdg.given{color:var(--given)}
+.bdg.given,[data-theme=dark] .bdg.given{background:none;padding:0;margin:0;font-weight:inherit}
+.given .gap{width:2.4em}
 mark.hl{background:#fff26a;color:inherit;border-radius:4px;padding:0 .12em}
 [data-theme=dark] mark.hl{background:rgba(250,204,21,.28)}
 mark.hl-darkCyan{background:#7dd3d8}

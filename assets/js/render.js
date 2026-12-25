@@ -48,6 +48,10 @@ export function fitOne(box, target, min) {
 // text (left-to-right inside, pieces stay in order). "gap": at wide gaps / commas (given data lines);
 // "rel": before each = or arrow (long calculation chains).
 const SEP = /^[,،;؛]$/;
+// the "given data" lines (known values) used to sit in a pink box; now they are plain green writing
+const GIVEN_BG = new Set(['#f2dbdb', '#e5b8b7']);
+export const isGivenBg = (bg) => !!bg && GIVEN_BG.has(String(bg[0]).toLowerCase());
+const isGivenBadge = (s) => { const m = /--bl:\s*(#[0-9a-f]{6})/i.exec(s.getAttribute('style') || ''); return !!m && GIVEN_BG.has(m[1].toLowerCase()); };
 const REL = /^[=⟹⇒⟶→≈≅≃≡≠≤≥<>⟺⇔]$/;
 const OP = /^[=⟹⇒⟶→≈≅≃≡≠≤≥<>⟺⇔+−]$/;   // last resort: also before + and −
 function breakMath(m, mode) {
@@ -86,7 +90,10 @@ function breakMath(m, mode) {
     const mm = m.cloneNode(false);
     mm.removeAttribute('display');
     g.forEach((c) => mm.appendChild(c));
-    if (gi) wrap.appendChild(document.createTextNode(' '));
+    if (gi) {
+      wrap.appendChild(document.createTextNode(' '));
+      if (mode === 'gap') { const gp = document.createElement('span'); gp.className = 'gap'; wrap.appendChild(gp); }   // the pieces stay clearly apart
+    }
     wrap.appendChild(mm);
   });
   m.replaceWith(wrap);
@@ -148,6 +155,7 @@ export function fitInline(p, min) {
   if (again) fitInline(p, min);
 }
 function prepText(el) {
+  for (const b of el.querySelectorAll('.bdg')) if (isGivenBadge(b)) b.classList.add('given');
   splitMath(el);
   if (el.querySelector('math')) fitRO?.observe(el);
 }
@@ -202,7 +210,8 @@ export function renderBlock(b, ctx) {
       el.className = 'b-p' + (b.a === 'c' ? ' al-c' : b.a === 'j' ? ' al-j' : '');
       el.innerHTML = b.h;
       prepText(el);
-      if (b.bg) { el.classList.add('has-bg'); el.style.cssText += pair(b.bg, '--bgl', '--bgd'); }
+      if (isGivenBg(b.bg)) el.classList.add('given');
+      else if (b.bg) { el.classList.add('has-bg'); el.style.cssText += pair(b.bg, '--bgl', '--bgd'); }
       break;
     }
     case 'h': {
@@ -214,7 +223,7 @@ export function renderBlock(b, ctx) {
     }
     case 'eq': {
       el = document.createElement('div');
-      el.className = 'b-eq';
+      el.className = 'b-eq' + (isGivenBg(b.bg) ? ' given' : '');
       el.innerHTML = b.h;
       splitMath(el, true);
       watchFit(el);

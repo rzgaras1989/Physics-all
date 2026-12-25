@@ -20,6 +20,91 @@ const SVG = {
 };
 const STAGES = { font: 'فۆنتەکان…', layout: 'دانانی بابەتەکە…', images: 'وێنەکان…', snap: 'دابەشکردن بە سەر پەڕەکاندا…', raster: 'کێشانی پەڕە', pen: 'دیاریکردنی جووڵەی قەڵەم' };
 const TURN = 1.4;   // seconds of the page turn
+const BREAK = '#343c52', BREAK_H = 16;   // the band between two pages
+
+// ---------- hold-to-snap: a hand-drawn line / rectangle / circle / triangle becomes the neat shape when the finger rests
+const HOLD_MS = 700;
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+function dpLine(pts, eps) {                       // Douglas–Peucker on an open polyline (returns the kept points)
+  if (pts.length < 3) return pts.slice();
+  const a = pts[0], b = pts[pts.length - 1], dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+  let k = -1, md = 0;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const d = Math.abs((pts[i].x - a.x) * dy - (pts[i].y - a.y) * dx) / len;
+    if (d > md) { md = d; k = i; }
+  }
+  if (md <= eps) return [a, b];
+  return dpLine(pts.slice(0, k + 1), eps).slice(0, -1).concat(dpLine(pts.slice(k), eps));
+}
+function distSeg(p, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+  const u = l2 ? clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / l2, 0, 1) : 0;
+  return Math.hypot(p.x - a.x - u * dx, p.y - a.y - u * dy);
+}
+const meanDistPoly = (pts, V) => {
+  let s = 0;
+  for (const p of pts) { let m = 1e9; for (let i = 0; i < V.length; i++) m = Math.min(m, distSeg(p, V[i], V[(i + 1) % V.length])); s += m; }
+  return s / pts.length;
+};
+export function recognizeShape(pts) {
+  const n = pts.length;
+  if (n < 8) return null;
+  let L = 0, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (let i = 0; i < n; i++) {
+    if (i) L += dist(pts[i - 1], pts[i]);
+    x0 = Math.min(x0, pts[i].x); x1 = Math.max(x1, pts[i].x); y0 = Math.min(y0, pts[i].y); y1 = Math.max(y1, pts[i].y);
+  }
+  const w = x1 - x0, h = y1 - y0, diag = Math.hypot(w, h);
+  if (L < 110 || diag < 60) return null;                                   // dots and tiny ticks stay as they are
+  const a = pts[0], b = pts[n - 1], dse = dist(a, b);
+  if (dse >= 0.16 * L) {                                                   // open stroke: a straight line?
+    let dev = 0;
+    for (const p of pts) dev = Math.max(dev, distSeg(p, a, b));
+    if (dse < 90 || dev > 0.07 * dse) return null;
+    let e = { x: b.x, y: b.y };
+    const ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI, m = ((ang % 90) + 90) % 90;
+    if (m < 6 || m > 84) { if (Math.abs(b.x - a.x) > Math.abs(b.y - a.y)) e.y = a.y; else e.x = a.x; }   // horizontal / vertical
+    return [{ x: a.x, y: a.y }, e];
+  }
+  // closed stroke: ellipse, rectangle or polygon — the one that fits the drawing best wins
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rx = w / 2 || 1, ry = h / 2 || 1;
+  let ee = 0;
+  for (const p of pts) ee += Math.abs(Math.hypot((p.x - cx) / rx, (p.y - cy) / ry) - 1);
+  ee = ee / n * (rx + ry) / 2 / diag;                                     // as a share of the size
+  let er = 0;
+  for (const p of pts) er += Math.min(Math.abs(p.x - x0), Math.abs(p.x - x1), Math.abs(p.y - y0), Math.abs(p.y - y1));
+  er = er / n / diag;
+  // corners: simplify the closed path
+  let far = 0, fd = 0;
+  for (let i = 1; i < n; i++) { const d = dist(pts[0], pts[i]); if (d > fd) { fd = d; far = i; } }
+  const eps = 0.045 * diag;
+  let V = dpLine(pts.slice(0, far + 1), eps).slice(0, -1).concat(dpLine(pts.slice(far).concat([pts[0]]), eps).slice(0, -1));
+  for (let again = true; again && V.length > 3;) {                         // a vertex on a straight run or too close to the next one is no corner
+    again = false;
+    for (let i = 0; i < V.length; i++) {
+      const p = V[(i + V.length - 1) % V.length], c = V[i], q = V[(i + 1) % V.length];
+      const a1 = Math.atan2(c.y - p.y, c.x - p.x), a2 = Math.atan2(q.y - c.y, q.x - c.x);
+      let turn = Math.abs(a2 - a1) * 180 / Math.PI; if (turn > 180) turn = 360 - turn;
+      if (turn < 24 || dist(c, q) < 0.1 * diag) { V.splice(i, 1); again = true; break; }
+    }
+  }
+  const ep = V.length >= 3 && V.length <= 6 ? meanDistPoly(pts, V) / diag : 9;
+  const asRect = er < 0.03 && er < 0.7 * ee;                              // rounded corners are fine: it hugs the bounding box much closer than an ellipse
+  const asCircle = !asRect && ee < 0.034 && (V.length > 4 || ee < ep);
+  if (asCircle) {
+    const out = [];
+    if (Math.abs(rx - ry) / Math.max(rx, ry) < 0.14) { const r = (rx + ry) / 2; for (let k = 0; k <= 72; k++) out.push({ x: cx + r * Math.cos(k / 72 * 2 * Math.PI), y: cy + r * Math.sin(k / 72 * 2 * Math.PI) }); }
+    else for (let k = 0; k <= 72; k++) out.push({ x: cx + rx * Math.cos(k / 72 * 2 * Math.PI), y: cy + ry * Math.sin(k / 72 * 2 * Math.PI) });
+    return out;
+  }
+  if (asRect) {                                                           // sides along the page: an exact rectangle (square when nearly equal)
+    let X0 = x0, X1 = x1, Y0 = y0, Y1 = y1;
+    if (Math.abs(w - h) / Math.max(w, h) < 0.1) { const m = (w + h) / 2; X0 = cx - m / 2; X1 = cx + m / 2; Y0 = cy - m / 2; Y1 = cy + m / 2; }
+    return [{ x: X0, y: Y0 }, { x: X1, y: Y0 }, { x: X1, y: Y1 }, { x: X0, y: Y1 }, { x: X0, y: Y0 }];
+  }
+  if (V.length >= 3 && V.length <= 6 && ep < 0.032) return V.concat([V[0]]).map((p) => ({ x: p.x, y: p.y }));
+  return null;
+}
 
 let live = null;   // the one board that can be open
 function css() {
@@ -177,12 +262,21 @@ function mountPlayer(host, P, title, onClose, onFont) {
     if (!r) {
       r = new Rev(pg[i]);
       revs.set(i, r);
-      for (const k of [...revs.keys()]) if (Math.abs(k - i) > 1) revs.delete(k);    // only this page and its neighbours stay in memory
+      for (const k of [...revs.keys()]) if (Math.abs(k - i) > 1 && Math.abs(k - focus) > 1) revs.delete(k);    // only the pages in sight and their neighbours stay in memory
     }
     return r;
   }
 
   // ---------- pen
+  // where the last word of the page ends (the camera stays there after the pen has left the page)
+  function endPos() {
+    const L = loc(t);
+    if (L.u >= 0) return null;
+    const K = pg[L.i].toks;
+    if (!K.length) return null;
+    const p = K[K.length - 1][2], n = p.length / 2;
+    return { x: p[2 * n - 2], y: p[2 * n - 1] };
+  }
   function penPos() {
     const L = loc(t);
     if (L.u >= 0) return null;
@@ -228,18 +322,22 @@ function mountPlayer(host, P, title, onClose, onFont) {
 
   // ---------- camera
   const minZ = () => Math.min(1, VH / pg[focus].h);
+  // The pages form one long column. A new page opens with its top at the middle of the screen, so the lower half of
+  // the page before it stays in sight above it; the first page starts a little above its top line.
+  const topY = (i, z) => (i > 0 ? -(VH / 2) / z : -96);
   function clampView() {
     const W = pg[focus].w, H = pg[focus].h;
     const vw = VW / view.z, vh = VH / view.z;
     view.x = vw >= W ? (W - vw) / 2 : clamp(view.x, 0, W - vw);
-    view.y = vh >= H ? (H - vh) / 2 : clamp(view.y, -96, H - vh);
+    if (focus > 0) { const lo = topY(focus, view.z); view.y = clamp(view.y, lo, Math.max(lo, H - vh)); }
+    else view.y = vh >= H ? (H - vh) / 2 : clamp(view.y, -96, H - vh);
   }
   // The camera keeps still while the pen writes. Only when the pen gets near the bottom edge (or the side edge
   // when zoomed in) the view moves by half a screen — smoothly, once — and stays still again.
   let cam = null, snapCam = true;
   function wantCamera(pen) {
     const P = pg[focus], z = view.z, vw = VW / z, vh = VH / z;
-    const my = vh * .1, mx = vw * .06, stepY = vh / 2, stepX = vw / 2, top = -96;
+    const my = vh * .1, mx = vw * .06, stepY = vh / 2, stepX = vw / 2, top = topY(focus, z);
     let { x, y } = view;
     if (pen.y > y + vh - my) {                                  // below the view: smallest half-screen step that shows the pen
       const k = Math.ceil((pen.y - top - vh + my) / stepY);
@@ -279,7 +377,7 @@ function mountPlayer(host, P, title, onClose, onFont) {
       return true;
     }
     if (!follow) return false;
-    const pen = penPos();
+    const pen = penPos() || endPos();
     if (!pen) return false;
     const g = wantCamera(pen);
     if (Math.abs(g.x - view.x) + Math.abs(g.y - view.y) < 1) { snapCam = false; return false; }
@@ -292,7 +390,8 @@ function mountPlayer(host, P, title, onClose, onFont) {
     prevView = { ...view };
     focus = i;
     cam = null; snapCam = true;
-    view = { x: 0, y: -96, z: clamp(view.z, minZ(), 4) };
+    const z = clamp(view.z, minZ(), 4);
+    view = { x: 0, y: topY(i, z), z };
     follow = true;
     clampView();
     if (NP > 1) {
@@ -306,12 +405,15 @@ function mountPlayer(host, P, title, onClose, onFont) {
   function drawPage(i, tp, v, yOff, showStrokes = true) {
     const p = pg[i], W = p.w, H = p.h, z = v.z;
     ctx.setTransform(z, 0, 0, z, -v.x * z, -v.y * z + yOff);
+    // a page after another one starts with a clear page-break band; the first page has some margin above its top
+    const y0 = i > 0 ? 0 : -128;
+    if (i > 0) { ctx.fillStyle = BREAK; ctx.fillRect(0, -BREAK_H, W, BREAK_H); }
     ctx.fillStyle = BOARD.bg;
-    ctx.fillRect(0, -128, W, H + 128);
+    ctx.fillRect(0, y0, W, H - y0);
     ctx.fillStyle = BOARD.ln;
-    for (let y = p.phase - 64 * 3; y < H; y += 64) ctx.fillRect(0, y - 1, W, 2);
+    for (let y = p.phase - 64 * 3; y < H; y += 64) if (y >= y0) ctx.fillRect(0, y - 1, W, 2);
     ctx.fillStyle = BOARD.mg;
-    ctx.fillRect(W - 19, -128, 2, H + 128);
+    ctx.fillRect(W - 19, y0, 2, H - y0);
     for (const m of p.marks) {
       const k = clamp((tp - m.s) / (m.e - m.s), 0, 1);
       if (k <= 0) continue;
@@ -336,20 +438,27 @@ function mountPlayer(host, P, title, onClose, onFont) {
       ctx.stroke();
     }
   }
+  // page i as the camera v sees it; when the view reaches above its top, the end of the page before it is in sight
+  function drawStack(i, tp, v) {
+    if (i > 0 && v.y < 0) drawPage(i - 1, pg[i - 1].dur, { x: v.x, y: v.y + pg[i - 1].h, z: v.z }, 0);
+    drawPage(i, tp, v, 0);
+  }
   function draw() {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#343c52';
+    ctx.fillStyle = BREAK;
     ctx.fillRect(0, 0, VW, VH);
     const L = loc(t);
     if (L.u < 0) {
-      drawPage(L.i, L.tp, view, 0);
+      drawStack(L.i, L.tp, view);
       const pen = fingerPen || (t > 0 && t < D ? penPos() : null);        // my own finger moves the same pen
       if (pen) { ctx.setTransform(view.z, 0, 0, view.z, -view.x * view.z, -view.y * view.z); drawPen(pen.x, pen.y); }
     } else {
-      // the finished page slides up and out, the next one comes up from below
-      const e = L.u * L.u * (3 - 2 * L.u);
-      drawPage(L.i, pg[L.i].dur, prevView, -e * VH);
-      drawPage(L.i + 1, 0, view, (1 - e) * VH);
+      // the camera glides down the column until the new page's top sits at the middle of the screen
+      const e = L.u * L.u * (3 - 2 * L.u), Ho = pg[L.i].h;
+      const a = prevView, b = { x: view.x, y: view.y + Ho, z: view.z };
+      const c = { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e, z: a.z + (b.z - a.z) * e };
+      drawStack(L.i, pg[L.i].dur, c);
+      drawPage(L.i + 1, 0, { x: c.x, y: c.y - Ho, z: c.z }, 0);
     }
   }
 
@@ -357,7 +466,7 @@ function mountPlayer(host, P, title, onClose, onFont) {
   let last = performance.now(), sbTimer = 0;
   const mmss = (x) => { const s = Math.max(0, Math.round(x)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
   if (NP > 1) { q('.sk-pg').textContent = 'پەڕە 1 / ' + NP; }
-  wrap._sk = { off, D, TURN, pages: NP, view: () => ({ ...view }), speed: (v) => setSpeed(v), time: () => t, playing: () => playing, tap: () => tapToggle(), seek: (x) => jump(x) };   // for tests
+  wrap._sk = { off, D, TURN, pages: NP, view: () => ({ ...view }), speed: (v) => setSpeed(v), time: () => t, playing: () => playing, tap: () => tapToggle(), seek: (x) => jump(x), pen: () => penPos(), strokes: () => SB.map((a) => a.map((k) => k.pts.map((p) => ({ x: p.x, y: p.y })))), tool: () => tool, setTool: (k) => setTool(k) };   // for tests
   const seekEl = q('.seek'), tmA = q('.tm-a');
   let seeking = false;
   q('.tm-b').textContent = mmss(D);
@@ -370,7 +479,7 @@ function mountPlayer(host, P, title, onClose, onFont) {
     if (dead) return;
     const dt = Math.min(.1, Math.max(0, (now - last) / 1000));
     last = now;
-    const run = playing && speed > 0;
+    const run = playing && speed > 0 && tool !== 'pen';          // while my own pen is in use the writing waits
     if (run) {
       let nt = t + dt * speed;
       if (nt >= D) { nt = D; playing = false; dirty = true; }
@@ -388,10 +497,12 @@ function mountPlayer(host, P, title, onClose, onFont) {
 
   // ---------- controls
   function jump(v) {
-    const was = focus;
     t = clamp(v, 0, D); follow = true; dirty = true; cam = null; snapCam = true;
-    const L = loc(t);
-    if (L.u >= 0 || L.i !== was) { view = { x: 0, y: -96, z: view.z }; prevView = { x: 0, y: -96, z: 1 }; }
+    const L = loc(t), want = L.u >= 0 ? L.i + 1 : L.i;
+    const z = clamp(view.z, Math.min(1, VH / pg[L.i].h), 4);
+    const foot = { x: 0, y: Math.max(topY(L.i, z), pg[L.i].h - VH / z), z };        // a page turn starts from the foot of the old page
+    if (want !== focus) view = L.u >= 0 ? foot : { x: 0, y: topY(L.i, z), z };       // the loop enters the page and takes this as the view it comes from
+    else if (L.u >= 0) { view = { x: 0, y: topY(want, z), z }; prevView = foot; }
     syncTime();
   }
   // speed slider: left end = 0 (the writing stops), middle = 1×, right end = 8× (to run to the end quickly)
@@ -421,6 +532,7 @@ function mountPlayer(host, P, title, onClose, onFont) {
     started = true; q('.sk-start').hidden = true;
     if (speed === 0) setSpeed(prevSpeed || 1, true);
     if (t >= D - 1e-3) jump(0);
+    if (tool === 'pen') setTool('hand');
     playing = true; dirty = true;
   }
   q('.sk-start').onclick = begin;
@@ -440,7 +552,12 @@ function mountPlayer(host, P, title, onClose, onFont) {
     penColor = b.dataset.clr; $$('[data-clr]', wrap).forEach((o) => o.classList.toggle('on', o === b));
     setTool('pen');
   });
-  function setTool(k) { tool = k; q('.tool').classList.toggle('on', k === 'pen'); dirty = true; }
+  // my own pen: the writing of the solution stops while it is in use and goes on when the hand is back
+  function setTool(k) {
+    const was = tool;
+    tool = k; q('.tool').classList.toggle('on', k === 'pen'); dirty = true;
+    if (k === 'pen' && was !== 'pen' && playing && speed > 0 && t > 0 && t < D) say('نووسینی خۆکار وەستا. بۆ بەردەوامبوون دووبارە دوگمەی قەڵەم دابگرە.', 3500);
+  }
   q('.tool').onclick = () => setTool(tool === 'pen' ? 'hand' : 'pen');
   q('.undo').onclick = () => { cs().pop(); dirty = true; };
   q('.clear').onclick = () => { cs().length = 0; dirty = true; };
@@ -483,10 +600,10 @@ function mountPlayer(host, P, title, onClose, onFont) {
     pts.set(e.pointerId, c);
     if (pts.size === 1) {
       gesture = { start: c, last: c, at: performance.now(), moved: false, pinch: null, stroke: null };
-      if (tool !== 'hand') { gesture.stroke = { tool, color: penColor, pts: [toPage(c)] }; cs().push(gesture.stroke); fingerPen = gesture.stroke.pts[0]; }
+      if (tool !== 'hand') { gesture.stroke = { tool, color: penColor, pts: [toPage(c)] }; cs().push(gesture.stroke); fingerPen = gesture.stroke.pts[0]; gesture.anchor = c; holdArm(gesture); }
     } else if (pts.size === 2 && gesture) {
       if (gesture.stroke && gesture.stroke.pts.length < 8) cs().pop();
-      gesture.stroke = null; fingerPen = null;
+      gesture.stroke = null; fingerPen = null; holdStop();
       const i = pinchInfo();
       gesture.pinch = { d: i.d, z: view.z, at: toPage(i.m) };
       follow = false;
@@ -506,7 +623,14 @@ function mountPlayer(host, P, title, onClose, onFont) {
       clampView();
     } else {
       if (Math.hypot(c.x - gesture.start.x, c.y - gesture.start.y) > 24) gesture.moved = true;
-      if (gesture.stroke) { const pp = toPage(c); gesture.stroke.pts.push(pp); fingerPen = pp; }
+      if (gesture.stroke) {
+        const pp = toPage(c);
+        fingerPen = pp;
+        if (!gesture.snapped) {                                // after the shape snapped, the finger only moves the pen
+          gesture.stroke.pts.push(pp);
+          if (Math.hypot(c.x - gesture.anchor.x, c.y - gesture.anchor.y) > 8) { gesture.anchor = c; holdArm(gesture); }   // resting again starts the clock again
+        }
+      }
       else if (gesture.moved) {
         follow = false;
         view.x -= (c.x - gesture.last.x) / view.z;
@@ -517,8 +641,23 @@ function mountPlayer(host, P, title, onClose, onFont) {
     }
     dirty = true;
   });
+  // the finger rests at the end of a stroke: a recognised shape replaces the shaky drawing
+  let holdT = 0;
+  const holdStop = () => { clearTimeout(holdT); holdT = 0; };
+  const holdArm = (g) => { holdStop(); holdT = setTimeout(() => snapHold(g), HOLD_MS); };
+  function snapHold(g) {
+    holdT = 0;
+    if (gesture !== g || !g.stroke || g.snapped) return;
+    const sh = recognizeShape(g.stroke.pts);
+    if (!sh) return;
+    g.stroke.pts.splice(0, g.stroke.pts.length, ...sh);
+    g.snapped = true;
+    navigator.vibrate?.(18);
+    dirty = true;
+  }
   const lift = (e) => {
     if (!pts.delete(e.pointerId) || pts.size || !gesture) return;
+    holdStop();
     if (e.type === 'pointerup' && tool === 'hand' && !gesture.pinch && !gesture.moved && performance.now() - gesture.at < 350) tapToggle();
     gesture = null; fingerPen = null; dirty = true;
   };
@@ -591,6 +730,7 @@ function mountPlayer(host, P, title, onClose, onFont) {
     q('.rec').disabled = false;
     blob = null; discardOk = false; recTime = 0; recSince = performance.now(); rpaused = false;
     started = true; q('.sk-start').hidden = true;
+    if (tool === 'pen') setTool('hand');
     playing = true;
     q('.sk-ready').style.display = 'none';
     q('.sk-toast').style.display = 'none';
