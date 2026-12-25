@@ -2,6 +2,9 @@
 build(name, idg, orig) returns the list of blocks that replace the picture `name` or None."""
 from sc_optics import *
 import sc_more as M
+import sc_more2 as M2
+import sc_more3 as M3
+import sc_more4 as M4
 
 LAB = 'دۆخی'
 CASES = [
@@ -85,6 +88,27 @@ def build(name, idg, orig):
         's7-07': lambda: [_p(idg, '(أ) تێپەڕبوونی ڕووناکی بەدوو لەوحدا کە ئاستی جەمسەرگریان تەریب بێت (ب) دوو لەوحی جەمسەرگری کە ئاستەکانیان ئەستوونن لەسەر یەکتری ڕووناکی تێپەڕنابێت.')],
     }
     if name in TXT: return TXT[name]()
+    if name in ('s6-16', 's6-17'):
+        k = 'hyper' if name == 's6-16' else 'myo'
+        return [_grp(idg, [_a(idg, M3.eye_fig(k, True), 440), _a(idg, M3.eye_fig(k, False), 440)])]
+    if name == 's6-25':
+        pa = {'id': idg(), 't': 'p', 'h': '<b>(أ)</b>', 'a': 'c'}
+        pb = {'id': idg(), 't': 'p', 'h': '<b>(ب)</b>', 'a': 'c'}
+        return [_grp(idg, [{'id': idg(), 't': 'seq', 'kids': [_a(idg, M3.drop_fig(), 360), pb]}, {'id': idg(), 't': 'seq', 'kids': [_a(idg, M3.rainbow_fig(), 520), pa]}])]
+    if name == 's7-02': return [_a(idg, M4.rgb_fig(), 400)]
+    if name == 's7-03': return [_a(idg, M4.cmy_fig(), 400)]
+    if name == 's7-05': return [_a(idg, M4.two_polaroids_fig(), 620)]
+    if name == 's7-08': return [_a(idg, M4.reflect_pol_fig(), 560)]
+    if name in ('s7-09', 's7-11'): return [_a(idg, M4.calcite_fig(), 620)]
+    if name == 's7-10': return [_a(idg, M4.scatter_fig(), 440)]
+    if name == 's5-13':
+        return [_a(idg, M2.two_mirrors_fig(cap=('10-5', ['سێ وێنە بۆ ئەو تەنە دروست دەبێت کە لە پێش دوو ئاوێنە ستوون لەسەر یەکەکەوە دانراوە.'])), 560)]
+    if name == 's5-14': return [_a(idg, M2.parallel_mirrors_fig(), 760)]
+    if name == 's5-15': return [_a(idg, M2.concave_geom_fig(), 520)]
+    if name == 's6-03': return [_a(idg, M2.wave_refraction_fig(), 700)]
+    if name == 's6-18': return [_a(idg, M2.microscope_fig(), 820)]
+    if name == 's6-20':
+        return [_a(idg, M2.telescope_fig(cap=('9-6', ['ئەو وێنەیەی هاوێنتەنی تەلسکۆپی هاوێنتەندار دروستی دەکات ڕاستەقینە و هەڵگەڕاوەیە و دەکەوێتە تیشکۆوە. ئەو وێنەیە دەبێتە تەن بۆ هاوێنچاو، کە وێنەیەکی خەیاڵی گەورەکراوی بۆ دروست دەکات.'])), 680)]
     if name == 's5-01': return [_a(idg, M.em_fig(), 700)]
     if name == 's5-02':
         return [_a(idg, M.wave_fig(cap=('1-5', ['ئەو دووریەیە کە شەپۆلێك لە یەك کاتە لەرەدا دەیبڕێت پێی دەگوترێت درێژی شەپۆل λ ، وە بە مەتر m دەپێورێت.'])), 520)]

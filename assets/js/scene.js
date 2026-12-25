@@ -234,8 +234,21 @@ function emwave(g, o, it, p, t) {                               // E (vertical) 
   g.restore();
   lineP(g, x0 - 10, y, x1 + 16, y, 3.2, col(o, 'ink'), null); head(g, x1 + 34, y, 0, 18, col(o, 'ink'));
 }
+function wfronts(g, o, it, p, t) {                             // a family of travelling wave fronts that meet the line y = y0 at x = x0 + k*Lam + V*t, drawn as segments (dx, dy)*len inside a clip box
+  const [bx0, by0, bx1, by1] = it.box;
+  g.save(); g.globalAlpha = p; g.beginPath(); g.rect(bx0, by0, bx1 - bx0, by1 - by0); g.clip();
+  g.strokeStyle = col(o, it.c || 'ink'); g.lineWidth = (it.w || 2.6) * LK; g.lineCap = 'round'; g.setLineDash(it.d ? it.d.map((v) => v * LK) : []);
+  const ph = ((it.V || 0) * t) % it.Lam;
+  const k0 = Math.floor((bx0 - it.x0 - ph) / it.Lam) - 8, k1 = Math.ceil((bx1 - it.x0 - ph) / it.Lam) + 8;
+  for (let k = k0; k <= k1; k++) {
+    const x = it.x0 + k * it.Lam + ph;
+    g.beginPath(); g.moveTo(x, it.y0); g.lineTo(x + it.dx * it.len, it.y0 + it.dy * it.len); g.stroke();
+  }
+  g.restore();
+}
 function drawItem(g, o, it, p, t) {
   switch (it.k) {
+    case 'wf': wfronts(g, o, it, p, t); break;
     case 'wv': wave(g, o, it, p, t); break;
     case 'emw': emwave(g, o, it, p, t); break;
     case 'ln': lineP(g, it.x1, it.y1, it.x2, it.y2, it.w || 3, col(o, it.c), it.d); break;
