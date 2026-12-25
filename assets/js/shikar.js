@@ -2,7 +2,7 @@
 // Pages come from shikar-gen.js: { w, h, phase, dur, steps, marks, toks, val (time per pixel), ink (RGBA per pixel) }.
 import { icon } from './icons.js';
 import { $, $$, h, esc, toast, confirmBox } from './ui.js';
-import { generate } from './shikar-gen.js';
+import { generate, MAX_PAGES } from './shikar-gen.js';
 import { getFont, setFont, fontChips, BOARD } from './shikar-fonts.js';
 
 const VW = 1080, VH = 1920;
@@ -164,7 +164,7 @@ export async function openBoard(blocks, { title = 'شیکار' } = {}) {
       if (closed || my !== gen) return;
       console.error(e);
       st.textContent = e.message === 'toolong' ? 'یەک بلۆکی ئەم بەشە زۆر گەورەیە و لە یەک پەڕەدا جێ نابێتەوە.'
-        : e.message === 'toomany' ? 'ئەم بابەتە زۆر درێژە (' + e.pages + ' پەڕە). بەشێکی کەمتر هەڵبژێرە — زۆرترین 40 پەڕە.'
+        : e.message === 'toomany' ? 'ئەم بابەتە زۆر درێژە (' + e.pages + ' پەڕە). بەشێکی کەمتر هەڵبژێرە — زۆرترین ' + MAX_PAGES + ' پەڕە.'
         : e.message === 'empty' ? 'هیچ نووسراوێک نییە بۆ تەختەکە.'
         : 'دروستکردنی لاپەڕەکە سەرکەوتوو نەبوو.';
       $('.sk-spin', root)?.remove();

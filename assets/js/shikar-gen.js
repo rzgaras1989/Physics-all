@@ -11,7 +11,7 @@ import { FONT_SETS, DEFAULT_FONT } from './shikar-fonts.js';
 
 export const PAGE_W = 1080;
 export const LINE = 64;
-export const MAX_PAGES = 40;
+export const MAX_PAGES = 120;
 const CAP = 1860;                      // usable page height before a new page starts
 const AR_RANGE = 'U+0600-06FF,U+0750-077F,U+FB50-FDFF,U+FE70-FEFC,U+200C-200F';
 const LAT_RANGE = 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215';
@@ -42,7 +42,7 @@ const GIVEN_INK = '#4a2bc4';
 const css = (f, F) => f + `
 html,body{margin:0;background:transparent}
 .bp,.bp *{box-sizing:border-box}
-.bp{width:${PAGE_W}px;padding:56px 44px 40px 56px;direction:rtl;font-family:AR,LAT,PPG,PPM,sans-serif;font-size:${F.fs || 38}px;line-height:${LINE}px;color:#1c1e2c;font-weight:600;font-synthesis:none}
+.bp{display:flow-root;width:${PAGE_W}px;padding:56px 44px 40px 56px;direction:rtl;font-family:AR,LAT,PPG,PPM,sans-serif;font-size:${F.fs || 38}px;line-height:${LINE}px;color:#1c1e2c;font-weight:600;font-synthesis:none}
 .bp .blk{margin:0}
 .bp p,.bp .b-p{margin:0;text-align:start;overflow-wrap:anywhere}
 .bp .c{color:var(--cl,inherit)}
