@@ -101,15 +101,26 @@ function run(inp, progress = () => {}) {
     }
   }
 
+  // underlines / rules: the ink inside such a band is a stroke of its own, so it never glues the letters above it together
+  const grp = new Uint16Array(N);
+  leaves.forEach((lf, i) => {
+    if (!lf.rule) return;
+    const [x0, y0, x1, y1] = lf.r.map((v, k) => Math.max(0, Math.min(k % 2 ? H : W, v)));
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) grp[y * W + x] = i + 1;
+  });
+
   // ---- connected pieces of ink
   progress(0.05);
   const lab = new Int32Array(N);
+  const cgrp = [0];
   const cx0 = [0], cy0 = [0], cx1 = [0], cy1 = [0], ccount = [0];
   const stack = new Int32Array(N > 4e6 ? 4e6 : N + 8);
   let nc = 0;
   for (let s = 0; s < N; s++) {
     if (alpha[s] <= TH || lab[s] || isPic[s]) continue;
     nc++;
+    const gs = grp[s];
+    cgrp.push(gs);
     let sp = 0, x0 = W, y0 = H, x1 = 0, y1 = 0, cnt = 0;
     stack[sp++] = s; lab[s] = nc;
     while (sp) {
@@ -122,7 +133,7 @@ function run(inp, progress = () => {}) {
           if (!dx && !dy) continue;
           const nx = x + dx; if (nx < 0 || nx >= W) continue;
           const q = ny * W + nx;
-          if (lab[q] || alpha[q] <= TH || isPic[q]) continue;
+          if (lab[q] || alpha[q] <= TH || isPic[q] || grp[q] !== gs) continue;
           lab[q] = nc; if (sp < stack.length) stack[sp++] = q;
         }
       }
@@ -136,7 +147,7 @@ function run(inp, progress = () => {}) {
       const p = y * W + x;
       if (lab[p] || !alpha[p] || isPic[p]) continue;
       let o = 0;
-      for (let dy = -1; dy <= 1 && !o; dy++) for (let dx = -1; dx <= 1; dx++) { const l = lab[p + dy * W + dx]; if (l) { o = l; break; } }
+      for (let dy = -1; dy <= 1 && !o; dy++) for (let dx = -1; dx <= 1; dx++) { const l = lab[p + dy * W + dx]; if (l && grp[p + dy * W + dx] === grp[p]) { o = l; break; } }
       if (o) add.push(p, o);
     }
     for (let k = 0; k < add.length; k += 2) lab[add[k]] = add[k + 1];
@@ -186,6 +197,7 @@ function run(inp, progress = () => {}) {
   const compLeaf = new Int32Array(nc + 1).fill(-1);
   const extra = [];                              // leaves created for ink nobody claimed
   for (let c = 1; c <= nc; c++) {
+    if (cgrp[c]) { compLeaf[c] = cgrp[c] - 1; continue; }                // ink of an underline / rule: its own leaf
     const w = cx1[c] - cx0[c] + 1, hh = cy1[c] - cy0[c] + 1, mx = (cx0[c] + cx1[c]) / 2, my = (cy0[c] + cy1[c]) / 2;
     const line = (hh <= 7 && w >= 22) || (w <= 7 && hh >= 22);
     let t = -1;
@@ -248,28 +260,29 @@ function run(inp, progress = () => {}) {
     // order the pieces
     const info = cs.map((c) => ({ c, x0: cx0[c], x1: cx1[c], y0: cy0[c], y1: cy1[c], n: ccount[c] }));
     const rtl = !!lf.rtl;
-    let seqOrder;
+    // Kurdish / Arabic letters: the dots belong to the letter they sit under or over. They are not strokes of their own
+    // (the pen would write them before or after the whole word); they appear when the pen passes their letter.
+    let seqOrder, dotsOf = null;
     if (rtl) {
       const big = Math.max(...info.map((o) => o.n));
-      const main = info.filter((o) => o.n >= Math.min(130, big * 0.5)), dots = info.filter((o) => o.n < Math.min(130, big * 0.5));
+      const lim = Math.min(130, big * 0.5);
+      const main = info.filter((o) => o.n >= lim), dots = info.filter((o) => o.n < lim);
       if (!main.length) seqOrder = info.sort((a, b) => b.x1 - a.x1);
       else {
         main.sort((a, b) => b.x1 - a.x1);
-        const grp = new Map(main.map((o) => [o, []]));
-        for (const d of dots.sort((a, b) => (b.x0 + b.x1) - (a.x0 + a.x1))) {
+        dotsOf = new Map(main.map((o) => [o, []]));
+        for (const d of dots) {
           const mx = (d.x0 + d.x1) / 2;
           let b = main[0], bd = Infinity;
           for (const m of main) { const dd = Math.max(m.x0 - mx, mx - m.x1, 0); if (dd < bd) { bd = dd; b = m; } }
-          grp.get(b).push(d);
+          dotsOf.get(b).push(d);
         }
-        seqOrder = [];
-        for (const m of main) { seqOrder.push(m); seqOrder.push(...grp.get(m)); }
+        seqOrder = main;
       }
     } else {
       seqOrder = info.slice().sort((a, b) => (lf.k === 'draw' ? (a.y0 - b.y0 || a.x0 - b.x0) : (a.x0 - b.x0) || (a.y0 - b.y0)));
     }
-    const parts = [];
-    for (const o of seqOrder) {
+    const mkPart = (o) => {
       const c = o.c, x0 = o.x0 - 1, y0 = o.y0 - 1, w = o.x1 - o.x0 + 3, h = o.y1 - o.y0 + 3;
       const m = new Uint8Array(w * h), own = new Uint8Array(w * h);
       let strong = 0;
@@ -286,7 +299,7 @@ function run(inp, progress = () => {}) {
       thin(sk, w, h);
       let seq = order(sk, w, h, rtl);
       if (!seq.length) seq = order(m, w, h, rtl);
-      if (!seq.length) continue;
+      if (!seq.length) return null;
       // nearest pen point (along the path) for every pixel of the piece
       const tm = new Int32Array(w * h).fill(-1);
       const q = new Int32Array(w * h);
@@ -302,8 +315,16 @@ function run(inp, progress = () => {}) {
           tm[r] = tm[p]; q[qt++] = r;
         }
       }
-      parts.push({ x0, y0, w, h, tm, seq });
+      return { x0, y0, w, h, tm, seq, o };
+    };
+    const parts = [], partOf = new Map(), loose = [];
+    for (const o of seqOrder) {
+      const pt = mkPart(o);
+      if (pt) { parts.push(pt); partOf.set(o, pt); }
+      else if (dotsOf) loose.push(...dotsOf.get(o));                 // a letter without a skeleton: its dots are written as strokes
     }
+    for (const d of loose) { const pt = mkPart(d); if (pt) parts.push(pt); }
+    if (dotsOf && !parts.length) for (const o of seqOrder) for (const d of dotsOf.get(o)) { const pt = mkPart(d); if (pt) parts.push(pt); }
     if (!parts.length) continue;
     let total = 0;
     for (const o of parts) total += o.seq.length;
@@ -318,6 +339,22 @@ function run(inp, progress = () => {}) {
         frac[gy * W + gx] = (off + t) / total;
       }
       for (const i of o.seq) path.push(o.x0 + (i % o.w), o.y0 + ((i / o.w) | 0));
+      // the dots of this letter: they appear at the moment the pen is next to them
+      const ds = dotsOf && o.o ? dotsOf.get(o.o) : null;
+      if (ds && ds.length) for (const d of ds) {
+        if (!partOf.has(o.o) || partOf.get(o.o) !== o) continue;
+        const dx = (d.x0 + d.x1) / 2, dy = (d.y0 + d.y1) / 2;
+        let bk = 0, bd = Infinity;
+        for (let k = 0; k < o.seq.length; k++) {
+          const i = o.seq[k], ex = o.x0 + (i % o.w) - dx, ey = o.y0 + ((i / o.w) | 0) - dy, dd = ex * ex + ey * ey;
+          if (dd < bd) { bd = dd; bk = k; }
+        }
+        const f = (off + bk) / total;
+        for (let y = d.y0 - 2; y <= d.y1 + 2; y++) for (let x = d.x0 - 2; x <= d.x1 + 2; x++) {
+          if (x < 0 || y < 0 || x >= W || y >= H) continue;
+          if (lab[y * W + x] === d.c) frac[y * W + x] = f;
+        }
+      }
       off += o.seq.length;
     }
     done[li] = { len: total, path };

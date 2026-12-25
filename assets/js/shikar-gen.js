@@ -315,7 +315,25 @@ async function pageOf(S, kids, [a, b]) {
       const c = markOf(n, '--bl');
       if (c) for (const r of n.getClientRects()) push({ k: 'mark', r: R(r), c, bands: 1 });
     }
+    // an underline / overline (a heading's rule, a caption's line) is written after / before its text and never glued to the letters
+    let rules = null;
+    if (t !== 'td' && t !== 'th' && t !== 'tr' && !n.classList.contains('b-box') && !n.closest('table') && !n.closest('svg')) {
+      const cs = d.defaultView.getComputedStyle(n);
+      const bw = (side) => (cs['border' + side + 'Style'] !== 'none' && cs['border' + side + 'Style'] !== 'hidden' ? parseFloat(cs['border' + side + 'Width']) || 0 : 0);
+      if (bw('Left') < 1 && bw('Right') < 1 && (bw('Bottom') >= 1 || bw('Top') >= 1)) rules = { b: bw('Bottom'), t: bw('Top') };
+    }
+    const putRules = (top) => {
+      const w = top ? rules.t : rules.b;
+      if (w < 1) return;
+      for (const r of n.getClientRects()) {
+        if (r.width < 8) continue;
+        const y = top ? r.top : r.bottom;
+        push({ k: 'draw', rule: true, r: R({ left: r.left, right: r.right, top: top ? y - 1 : y - w - 1, bottom: top ? y + w + 1 : y + 1 }) });
+      }
+    };
+    if (rules) putRules(true);
     for (const k of n.childNodes) walk(k);
+    if (rules) putRules(false);
   };
   for (const el of vis) { walk(el); blk++; }
   // pauses: at the end of every block and every line of text
