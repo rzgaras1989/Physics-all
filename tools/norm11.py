@@ -30,6 +30,9 @@ def lesson_h(bid, num, title):
 
 def apply(sid, d):
     n = int(sid[1:])
+    if n == 4:                                  # section 4 is a raw multiple-choice bank in the old Arabic spelling of Kurdish
+        import mcq11
+        d = dict(d); d['blocks'] = mcq11.apply(copy.deepcopy(d['blocks']))
     bl = d['blocks']
     out = []
     i = 0

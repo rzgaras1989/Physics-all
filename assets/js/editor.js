@@ -372,7 +372,7 @@ export function clean(html) {
       const st = c.style;
       const color = st.color, bg = st.backgroundColor, fw = st.fontWeight;
       const keepStyle = OK_STYLE.map((p) => [p, st.getPropertyValue(p)]).filter(([, v]) => v);
-      const cls = [...c.classList].filter((x) => ['c', 'bdg', 'lt', 'gap', 'hl', 'mb'].includes(x));
+      const cls = [...c.classList].filter((x) => ['c', 'bdg', 'lt', 'gap', 'hl', 'mb', 'mqn', 'mqo', 'mqk'].includes(x));
       for (const a of [...c.attributes]) c.removeAttribute(a.name);
       cls.forEach((x) => c.classList.add(x));
       keepStyle.forEach(([p, v]) => c.style.setProperty(p, v));

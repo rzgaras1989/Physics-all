@@ -248,7 +248,7 @@ export function renderBlock(b, ctx) {
   switch (b.t) {
     case 'p': {
       el = document.createElement('p');
-      el.className = 'b-p' + (b.a === 'c' ? ' al-c' : b.a === 'j' ? ' al-j' : '');
+      el.className = 'b-p' + (b.a === 'c' ? ' al-c' : b.a === 'j' ? ' al-j' : '') + (b.cls ? ' ' + b.cls : '');
       el.innerHTML = b.h;
       prepText(el);
       if (isGivenBg(b.bg)) el.classList.add('given');

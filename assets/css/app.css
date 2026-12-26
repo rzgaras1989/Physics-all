@@ -382,6 +382,17 @@ input[type=range]{accent-color:var(--primary);width:100%}
 /* ---------- book content ---------- */
 .blk{position:relative}
 .b-p{margin:.18em 0;text-align:start;overflow-wrap:anywhere}
+/* multiple-choice banks (grade 11, section 4): number chip, lettered options */
+.b-p.mq-q{margin:.85em 0 .2em;break-after:avoid;page-break-after:avoid}
+.b-p.mq-o{margin:.12em 0;padding-inline-start:1.15em;break-inside:avoid;page-break-inside:avoid}
+.mqn{display:inline-block;min-width:1.75em;padding:0 .4em;margin-inline-end:.15em;border-radius:999px;background:var(--primary);color:#fff;font-family:var(--mfont);font-size:.84em;font-weight:800;line-height:1.65;text-align:center;vertical-align:.04em}
+.mqo{display:inline-block;min-width:1.5em;height:1.5em;line-height:1.42em;border:1.5px solid currentColor;border-radius:50%;font-size:.8em;font-weight:800;text-align:center;vertical-align:.05em}
+.mqk{white-space:nowrap}
+.b-p.mq-key{margin:.3em 0;line-height:2.15}
+.mqa{display:inline-block;margin:0 .12em;padding:0 .5em;border:1px solid var(--qline);border-radius:9px;background:var(--surface);white-space:nowrap;font-size:.92em}
+.mqa .lt:first-child{color:var(--muted);font-size:.86em}
+.mqa b{color:var(--primary)}
+[data-theme=dark] .mqa b{color:#8fb3ff}
 .b-p.al-c{text-align:center}
 .b-p.al-j{text-align:justify}
 .b-p.has-bg,.has-bg{background:var(--bgl)}
