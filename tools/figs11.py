@@ -4,7 +4,7 @@ import vt11
 
 TRACED = ('k1-10 k1-11 k1-12 k1-17 k2-61 k2-62 k3-36 k3-37 k3-39 k3-40 k3-41 k3-42 k3-29 k5-01 k5-08 k5-09 k5-10 k5-35').split()
 _scenes = {}
-for m in ('f11_k2', 'f11_k2b', 'f11_ck', 'f11_k7', 'f11_k4', 'f11_k1', 'f11_k3', 'f11_k5', 'f11_k6'):
+for m in ('f11_k2', 'f11_k2b', 'f11_ck', 'f11_k7', 'f11_k1', 'f11_k3', 'f11_k5', 'f11_k6', 'f11_k4'):
     try:
         _scenes.update(importlib.import_module(m).FIGS)
     except ModuleNotFoundError:

@@ -3,7 +3,7 @@ a title box first, a level-1 heading for every lesson («بەندی ٥-١  title
 import re, json, copy
 
 KICK = {1: 'بەشی یەکەم', 2: 'بەشی دووەم', 3: 'بەشی سێیەم', 4: 'بەشی چوارەم', 5: 'بەشی پێنجەم', 6: 'بەشی شەشەم', 7: 'بەشی حەوتەم', 8: 'بەشی هەشتەم'}
-TITLE = {1: 'جووڵە لە یەک دووریدا', 2: 'جووڵە لە ڕووتەختدا', 3: 'یاساکانی نیوتن لە جووڵەدا', 4: 'دەنگ — پرسیاری هەڵبژاردن',
+TITLE = {1: 'جووڵە لە یەک دووریدا', 2: 'جووڵە لە ڕووتەختدا', 3: 'یاساکانی نیوتن لە جووڵەدا', 4: 'ئیش و توانا و وزە',
          5: 'تەوژمی بەهێڵ و بەریەککەوتنەکان', 6: 'هێز و بوارە کارەباییەکان', 7: 'وزەی کارەبا و تەزووی کارەبایی', 8: 'سوڕە کارەباییەکان و بەرگریەکان'}
 BG = {1: ['#d9e4f5', '#243a5c'], 2: ['#d4ecec', '#1d4747'], 3: ['#ebf1de', '#323d1a'], 4: ['#fbe5d0', '#5a3a1a'],
       5: ['#ccc1da', '#3b2e4d'], 6: ['#d6e3f8', '#22385c'], 7: ['#f6d6dc', '#5a2230'], 8: ['#d8efe0', '#1f4a32']}
@@ -28,11 +28,33 @@ def lesson_h(bid, num, title):
             f'<span class="c" style="--cl:#00b050;--cd:#70ffb1;font-size:1.14em"><b> </b><b><span class="gap"></span></b></span>'
             f'<span class="c" style="--cl:#00b050;--cd:#70ffb1;font-size:1.14em"><b>{title}</b></span>'}
 
+SWAP4 = {'k4-03', 'k4-16', 'k4-17', 'k4-24', 'k4-26', 'k4-43', 'k4-51'}    # the question picture of an example / exercise sat in front of its heading (floating picture)
+LABEL4 = {'k4-0098': ('k4-0098', 'نموونە ٤(ب)'), 'k4-0144': ('k4-0144', 'نموونە ٤(ج)'), 'k4-0273': ('k4-0273', 'نموونە ٤(هـ)')}
+def fix4(rest):
+    out = list(rest)
+    i = 0
+    while i < len(out) - 1:
+        if out[i]['t'] == 'img' and out[i]['m'] in SWAP4:
+            out[i], out[i + 1] = out[i + 1], out[i]
+            i += 1                                  # the picture now sits one place later : do not move it again
+        i += 1
+    ix = [k for k, b in enumerate(out) if b['t'] == 'img' and b['m'] == 'k4-01']        # the opening photo goes under the lesson heading
+    if ix:
+        pic = out.pop(ix[0])
+        jb = [k for k, b in enumerate(out) if b['id'] == 'k4-0008']
+        out.insert(jb[0] + 1 if jb else ix[0], pic)
+    def walk(arr):
+        for b in arr:
+            if b['t'] == 'p' and b['id'] == 'k4-0289':          # «Fg = 755 kg» : the unit of a force is the newton
+                b['h'] = re.sub(r'(<mn[^>]*>755</mn>)<mi[^>]*>k</mi><mi[^>]*>g</mi>', r'\1<mi mathvariant="normal">N</mi>', b['h'])
+            if b['t'] == 'p' and b['id'] in LABEL4:             # «نمونە ٤(ب)» was a plain paragraph : the same heading as the other examples
+                bid = b['id']; b.clear(); b.update({'id': bid, 't': 'h', 'lv': 3, 'h': '<span class="bdg" style="--bl:#1f497d;--bd:#1f497d;--tl:#ffffff;--td:#ffffff">' + LABEL4[bid][1] + '</span>'})
+            if b.get('kids'): walk(b['kids'])
+    walk(out)
+    return out
+
 def apply(sid, d):
     n = int(sid[1:])
-    if n == 4:                                  # section 4 is a raw multiple-choice bank in the old Arabic spelling of Kurdish
-        import mcq11
-        d = dict(d); d['blocks'] = mcq11.apply(copy.deepcopy(d['blocks']))
     bl = d['blocks']
     out = []
     i = 0
@@ -51,10 +73,10 @@ def apply(sid, d):
         # titles written as plain headings (k2, k4)
         while i < len(bl) and bl[i]['t'] == 'h' and i < 2 and (i == 0 or n == 2):
             i += 1
-        if n == 4: i = 1
         out.append(title_box(n, None))
     # ---- lessons
     rest = bl[i:]
+    if n == 4: rest = fix4(rest)
     j = 0
     while j < len(rest):
         b = rest[j]
