@@ -13,7 +13,18 @@ def texts():
             except ModuleNotFoundError: pass
     return _T
 
-FIG = {}                                   # filled by figs11 (hand-made SVG / animated figures)
+FIG = {}                                   # hand-made figures that are not scenes (name -> function(idg, orig))
+
+def _k6_16(idg, orig):
+    """the law of gravitation in a framed box (it was a picture of typed text and two formulas)"""
+    def ku(t): return f'<mtext class="ku">{t}</mtext>'
+    fg = '<math display="block"><msub><mi>F</mi><mi>g</mi></msub><mo>=</mo><mi>G</mi><mfrac><mrow><msub><mi>m</mi><mn>1</mn></msub><msub><mi>m</mi><mn>2</mn></msub></mrow><msup><mi>r</mi><mn>2</mn></msup></mfrac></math>'
+    w1 = '<math display="block">' + ku('هێزی کێشکردن') + '<mo>=</mo>' + ku('نەگۆڕی کێشکردنی گشتی') + '<mo>×</mo></math>'
+    w2 = ('<math display="block"><mfrac><mrow>' + ku('بارستایی ١') + '<mo>×</mo>' + ku('بارستایی ٢') + '</mrow><msup>' + ku('(دووری نێوان چەقەکان)') + '<mn>2</mn></msup></mfrac></math>')
+    return [{'id': idg(), 't': 'box', 'shape': 'roundRect', 'bg': '#fdf6dc', 'bd': ['#b8860b', '#e0b84a'], 'kids': [
+        {'id': idg(), 't': 'p', 'a': 'c', 'h': '<span class="c" style="--cl:#8a1c1c;--cd:#ff9a9a;font-size:1.25em"><b>یاسای نیوتن بۆ کێشکردنی گشتی</b></span>'},
+        {'id': idg(), 't': 'eq', 'h': fg}, {'id': idg(), 't': 'eq', 'h': w1}, {'id': idg(), 't': 'eq', 'h': w2}]}]
+FIG['k6-16'] = _k6_16
 
 REV_STYLE = '--bl:#1f497d;--bd:#1f497d;--tl:#ffffff;--td:#ffffff'
 SUB = re.compile(r'^([أبجدهـوز]\.?|هـ)\.\s+(.*)$', re.S)

@@ -475,6 +475,7 @@ def apply(blocks):
                 rep = build(b['m'], b)
                 if rep is not None:
                     done.append(b['m'])
+                    if not rep: continue
                     if len(rep) == 1:
                         r = rep[0]; r['id'] = b['id']; out.append(r)
                     else:
