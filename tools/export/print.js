@@ -19,6 +19,7 @@ await animFontsReady(); await document.fonts.ready;
 const JL = new Set(await (await fetch('/export/media_jpg/list.json')).json());
 const ctx = { still: true, scale: 2.4, loadImage: (img, m) => { img.src = JL.has(m) ? `/export/media_jpg/${m}.jpg` : `/build/out/media/${m}.webp`; } };
 const doc = document.getElementById('doc');
+if (q.get('z')) doc.style.zoom = q.get('z');          // overall text scale (keeps the page count under the limits)
 const from = +(q.get('from') || 0), to = q.has('to') ? +q.get('to') : d.blocks.length;
 const els = renderBlocks(d.blocks.slice(from, to), ctx);
 for (const e of els) doc.appendChild(e);

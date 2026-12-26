@@ -4,7 +4,7 @@ the whole book (no --nocover) = page 1 cover, page 2 contents (پێڕست), then
 usage: build_pdf.py <grade 10|11> [sections s1 s2 ...] [--out file.pdf] [--nocover] [--from n --to m]"""
 import sys, asyncio, json, re, os, html, subprocess
 from playwright.async_api import async_playwright
-from pypdf import PdfReader, PdfWriter
+from pypdf import PdfReader, PdfWriter, Transformation
 HERE = os.path.dirname(os.path.abspath(__file__))
 BASE = 'http://localhost:8765'
 # light colours only (dark fills print badly): a = accent text, b = accent line, soft = tint, soft2 = lighter tint
@@ -26,6 +26,18 @@ secs = args or ([f'k{i}' for i in range(1, 9)] if grade == '11' else [f's{i}' fo
 GN = {'10': 'پۆلی دەیەمی زانستی', '11': 'پۆلی یازدەیەمی زانستی'}[grade]
 P = PAL[grade]
 out = out or f'{HERE}/out/physics_grade{grade}.pdf'
+ZOOM = os.environ.get('PRINT_Z', '0.975')
+PHONE = '07702111022'
+# print-safe geometry (mm).  Text margins: OUT = the free edge, INN = the binding (spiral) edge.  Booklets are RTL, so the spine is on the RIGHT of
+# odd pages (recto) and on the LEFT of even pages (verso); BIND=left flips it.  The frame stays >= 7 mm from the paper edge on the free side
+# (printers cannot print the last ~4-5 mm) and >= 14 mm on the spine side (spiral holes).
+OUT_M, INN_M = 11.0, 18.0
+BIND = os.environ.get('BIND', 'right')
+SHIFT = (INN_M - OUT_M) / 2                              # the flowed column has equal margins (OUT+INN)/2; each page is slid by +-SHIFT
+def margins(pno):
+    """(text margin left, text margin right) of page number pno"""
+    spine_right = (pno % 2 == 1) == (BIND == 'right')
+    return (OUT_M, INN_M) if spine_right else (INN_M, OUT_M)
 TAG = os.path.basename(out).replace('.pdf', '').replace(' ', '_')
 
 # the same footer on both grades: only the two institutes that exist today
@@ -81,22 +93,22 @@ def ico(k, s=46):
 COVER = '''<!doctype html><html lang="ckb" dir="rtl"><head><meta charset="utf-8"><style>
 @@BASE@@
 .c{@@VARS@@;position:relative;width:210mm;height:297mm;overflow:hidden;background:linear-gradient(170deg,#fff 0%,var(--soft2) 55%,var(--soft) 100%);color:#17233d}
-.fr{position:absolute;inset:6mm;border:2pt solid var(--b);border-radius:6mm}
-.fr2{position:absolute;inset:8.2mm;border:.6pt solid var(--a);border-radius:4.6mm}
+.fr{position:absolute;inset:10mm;border:2pt solid var(--b);border-radius:6mm}
+.fr2{position:absolute;inset:12.2mm;border:.6pt solid var(--a);border-radius:4.6mm}
 .atom{position:absolute;left:-30mm;top:-24mm;width:150mm;height:150mm;opacity:.9}
 .atom2{position:absolute;right:-34mm;bottom:40mm;width:120mm;height:120mm;opacity:.55}
-.top{position:absolute;top:16mm;left:15mm;right:15mm;height:152mm;border-radius:10mm;background:linear-gradient(180deg,#fff,var(--soft));border:2.4pt solid var(--b);box-shadow:0 0 0 2.2mm #fff,0 0 0 2.9mm var(--gold);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:6mm 14mm;overflow:hidden}
+.top{position:absolute;top:19mm;left:20mm;right:20mm;height:150mm;border-radius:10mm;background:linear-gradient(180deg,#fff,var(--soft));border:2.4pt solid var(--b);box-shadow:0 0 0 2.2mm #fff,0 0 0 2.9mm var(--gold);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:6mm 14mm;overflow:hidden}
 .top h1{margin:0;font-size:96px;font-weight:900;color:var(--a);line-height:1.15;letter-spacing:1px;text-shadow:0 2px 0 #fff}
 .top h2{margin:.1em 0 .45em;font-size:30px;font-weight:900;color:#17233d;background:var(--gold);padding:.08em 1.3em;border-radius:99px}
 .top p{margin:.26em 0;font-size:16.5px;font-weight:700;line-height:1.8;color:#24304c;position:relative}
 .top p.w{color:var(--a);font-weight:900;font-size:20px;margin-top:.7em}
-.who{position:absolute;top:178mm;left:15mm;right:15mm;height:62mm;border-radius:8mm;background:#fff;border:1.6pt solid var(--b);display:flex;align-items:center;padding:0 9mm;gap:8mm}
+.who{position:absolute;top:179mm;left:20mm;right:20mm;height:56mm;border-radius:8mm;background:#fff;border:1.6pt solid var(--b);display:flex;align-items:center;padding:0 9mm;gap:8mm}
 .who .nm{flex:1;text-align:center;border-inline-start:2pt dashed var(--b);padding-inline-start:8mm}
 .who .nm small{display:block;font-size:19px;font-weight:800;color:var(--a);margin-bottom:.2em}
 .who .nm b{display:block;font-size:44px;font-weight:900;color:#17233d;line-height:1.3;background:linear-gradient(transparent 62%,var(--gold) 62%,var(--gold) 92%,transparent 92%)}
 .who ul{list-style:none;margin:0;padding:0;flex:1.15;font-size:19px;font-weight:800;line-height:2;color:#24304c}
 .who li:before{content:"";display:inline-block;width:.55em;height:.55em;border-radius:50%;background:var(--b);margin-inline-end:.55em;box-shadow:0 0 0 2px var(--soft)}
-.soc{position:absolute;left:15mm;right:15mm;bottom:15mm;display:flex;flex-direction:column;gap:3.6mm}
+.soc{position:absolute;left:20mm;right:20mm;bottom:19mm;display:flex;flex-direction:column;gap:3.6mm}
 .row{display:flex;gap:3.6mm}
 .pill{flex:1;display:flex;align-items:center;gap:3mm;height:15mm;border-radius:99px;background:#fff;border:1.4pt solid var(--b);padding:0 2.6mm;font:800 19px "Vazirmatn",sans-serif;color:#17233d;direction:ltr;white-space:nowrap}
 .pill small{font-weight:700;font-size:14px;color:#55627f;margin-left:.3em}
@@ -109,14 +121,14 @@ COVER = '''<!doctype html><html lang="ckb" dir="rtl"><head><meta charset="utf-8"
 <div class="top"><h1>فیزیا</h1><h2>@@GN@@</h2>@@P@@</div>
 <div class="who"><ul><li>ئامادەیی هەڵگوردی تێکەڵ</li><li>پەیمانگای (ژیوا)</li><li>پەیمانگای (میلان)</li></ul><div class="nm"><small>مامۆستا</small><b>م. ڕزگار سعید</b></div></div>
 <div class="soc"><div class="row"><div class="pill">@@FB@@ Rzgar Saeed</div><div class="pill">@@SN@@ Rzgar Saeed <small>(rzgarfizia)</small></div></div>
-<div class="row"><div class="pill ph"><span class="ic"><span>@@WA@@WhatsApp</span><span>@@TG@@Telegram</span><span>@@VB@@Viber</span></span><span>07502294301</span></div></div></div>
+<div class="row"><div class="pill ph"><span class="ic"><span>@@WA@@WhatsApp</span><span>@@TG@@Telegram</span><span>@@VB@@Viber</span></span><span>@@PHONE@@</span></div></div></div>
 </div></body></html>'''
 
 # ----------------------------------------------------------------------------------------------- contents page (page 2)
 TOC = '''<!doctype html><html lang="ckb" dir="rtl"><head><meta charset="utf-8"><style>
 @@BASE@@
-@page{size:A4;margin:16mm 11mm 15mm 11mm}
-.t{@@VARS@@;color:#17233d}
+@page{size:A4;margin:17.5mm 14.5mm 17.2mm 14.5mm}
+.t{@@VARS@@;color:#17233d;zoom:@@TZ@@}
 .t h1{margin:0 0 3.5mm;text-align:center;font-size:34px;font-weight:900;color:var(--a);background:var(--soft);border:1.6pt solid var(--b);border-inline-start:8px solid var(--gold);border-inline-end:8px solid var(--gold);border-radius:14px;padding:.05em 0}
 .sec{margin:0 0 3.2mm;break-inside:avoid}
 .sh{display:flex;align-items:center;gap:3mm;font-size:19px;font-weight:900;padding:.1em .5em;background:var(--soft);border-radius:10px;border-inline-start:6px solid var(--b)}
@@ -135,20 +147,25 @@ TPL = '''<!doctype html><html lang="ckb" dir="rtl"><head><meta charset="utf-8"><
 @@BASE@@
 .pg{@@VARS@@;position:relative;width:210mm;height:297mm;overflow:hidden;break-after:page;background:#fff}
 .pg:before{content:"";position:absolute;inset:0;background:radial-gradient(110mm 70mm at 100% 0,color-mix(in srgb,var(--b) 8%,transparent),transparent 70%),radial-gradient(110mm 70mm at 0 100%,color-mix(in srgb,var(--gold) 10%,transparent),transparent 70%)}
-.f1{position:absolute;inset:4.5mm;border:1.3pt solid var(--b);border-radius:2.6mm}
-.f2{position:absolute;inset:5.8mm;border:.45pt solid var(--a);border-radius:1.6mm}
-.hd{position:absolute;top:7.2mm;left:8.5mm;right:8.5mm;height:6.2mm;display:flex;align-items:center;gap:3mm;direction:rtl;font-weight:900;font-size:12.5px;color:var(--a);border-bottom:1.1pt solid var(--b);padding-bottom:.6mm}
+.f1{position:absolute;top:7mm;bottom:7mm;left:calc(var(--tl) - 4mm);right:calc(var(--tr) - 4mm);border:1.3pt solid var(--b);border-radius:2.6mm}
+.f2{position:absolute;top:8.3mm;bottom:8.3mm;left:calc(var(--tl) - 2.7mm);right:calc(var(--tr) - 2.7mm);border:.45pt solid var(--a);border-radius:1.6mm}
+.hd{position:absolute;top:9.7mm;left:var(--tl);right:var(--tr);height:6.2mm;display:flex;align-items:center;gap:3mm;direction:rtl;font-weight:900;font-size:12.5px;color:var(--a);border-bottom:1.1pt solid var(--b);padding-bottom:.6mm}
 .hd .t{white-space:nowrap}.hd .m{color:#17233d;white-space:nowrap}.hd .sp{flex:1}.hd .r{font-size:11.5px;color:#55627f;font-weight:800;white-space:nowrap}
 .hd .bd{background:var(--gold);color:#17233d;border-radius:99px;padding:0 .8em;font-size:11.5px}
-.ft{position:absolute;bottom:7mm;left:8.5mm;right:8.5mm;height:6.2mm;border-top:1.1pt solid var(--b);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;color:var(--a);padding-top:.4mm}
+.ft{position:absolute;bottom:9.5mm;left:var(--tl);right:var(--tr);height:6.2mm;border-top:1.1pt solid var(--b);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;color:var(--a);padding-top:.4mm}
 .num{position:absolute;left:0;top:50%;transform:translateY(-44%);min-width:8mm;height:6mm;padding:0 2.4mm;border-radius:99px;background:var(--a);color:#fff;font:800 12.5px "Vazirmatn",sans-serif;display:flex;align-items:center;justify-content:center}
+.ph{position:absolute;right:0;top:50%;transform:translateY(-44%);direction:ltr;display:flex;align-items:center;gap:1.2mm;font:800 12px "Vazirmatn",sans-serif;color:var(--a);letter-spacing:.3px}
+.ph svg{width:3.2mm;height:3.2mm}
 .dm{position:absolute;top:50%;width:1.7mm;height:1.7mm;background:var(--gold);transform:translateY(-50%) rotate(45deg)}
 </style></head><body>@@PAGES@@</body></html>'''
 
+PHONE_ICO = '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.6a1 1 0 0 1-.25 1z"/></svg>'
+
 def page_html(no, mid):
-    return (f'<div class="pg"><div class="f1"></div><div class="f2"></div>'
+    tl, tr = margins(no)
+    return (f'<div class="pg" style="--tl:{tl}mm;--tr:{tr}mm"><div class="f1"></div><div class="f2"></div>'
             f'<div class="hd"><span class="t">فیزیا : {GN}</span><span class="sp"></span>{mid}<span class="sp"></span><span class="r">ئامادەکردنی م. ڕزگار سعید</span></div>'
-            f'<div class="ft">{FT}<span class="num">{no}</span></div></div>')
+            f'<div class="ft">{FT}<span class="ph">{PHONE_ICO}{PHONE}</span><span class="num">{no}</span></div></div>')
 
 def fill(t, **kw):
     t = t.replace('@@BASE@@', BASECSS).replace('@@VARS@@', VARS)
@@ -170,6 +187,12 @@ def marker_pages(pdf, n_les):
             pos.setdefault(int(m.group(1)), i)
     return pos
 
+def slide(pno):
+    """the flowed column is centred; slide it so the binding side of page pno gets the wider margin"""
+    tl, tr = margins(pno)
+    dx = (tl - tr) / 2                                    # >0: the left margin is the bigger one -> content moves right
+    return Transformation().translate(tx=dx * 72 / 25.4, ty=0)
+
 async def main():
     async with async_playwright() as p:
         br = await p.chromium.launch()
@@ -178,7 +201,7 @@ async def main():
             pg = await br.new_page(viewport={'width': 760, 'height': 1000})
             errs = []
             pg.on('pageerror', lambda e: errs.append(str(e)))
-            await pg.goto(f'{BASE}/export/print.html?sec={sid}&grade={grade}' + (f'&from={RFROM}' if RFROM else '') + (f'&to={RTO}' if RTO else ''))
+            await pg.goto(f'{BASE}/export/print.html?sec={sid}&grade={grade}&z={ZOOM}' + (f'&from={RFROM}' if RFROM else '') + (f'&to={RTO}' if RTO else ''))
             await pg.wait_for_function('window.READY===1', timeout=240000)
             f = f'{HERE}/out/_c_{TAG}_{sid}.pdf'
             await pg.pdf(path=f, format='A4', print_background=True, prefer_css_page_size=True)
@@ -204,10 +227,13 @@ async def main():
             for sid, kick, sub, pn, ls in rows:
                 lines.append(f'<div class="sec"><div class="sh"><span class="bd">{html.escape(kick)}</span><span class="st">{html.escape(sub)}</span><i class="dots"></i><span class="pn">{pn}</span></div><div class="ls">' +
                              ''.join(f'<div class="l"><span class="n">{("بەندی <bdi dir=ltr>(" + num + ")</bdi>") if num else ""}</span><span>{html.escape(title)}</span><i class="dots"></i><span class="pn">{pg}</span></div>' for num, title, pg in ls) + '</div></div>')
-            open(f'{HERE}/tmp/toc_{TAG}.html', 'w').write(fill(TOC, ROWS=''.join(lines)))
-            await render_pdf(br, f'toc_{TAG}.html', f'{HERE}/out/_toc_{TAG}.pdf')
+            for tz in [round(1.0 - .02 * i, 2) for i in range(0, 21)]:         # the contents must stay on ONE page (a longer list is shrunk)
+                open(f'{HERE}/tmp/toc_{TAG}.html', 'w').write(fill(TOC, ROWS=''.join(lines), TZ=str(tz)))
+                await render_pdf(br, f'toc_{TAG}.html', f'{HERE}/out/_toc_{TAG}.pdf')
+                if len(PdfReader(f'{HERE}/out/_toc_{TAG}.pdf').pages) == 1: break
+            print('contents zoom', tz)
             cv = fill(COVER, GN=GN, P=''.join(f'<p>{html.escape(t)}</p>' for t in INTRO[grade]) + '<p class="w">بەهیوای سەرکەوتن...</p>',
-                      FB=ico('fb', 40), SN=ico('sn', 40), WA=ico('wa', 40), TG=ico('tg', 40), VB=ico('vb', 40))
+                      PHONE=PHONE, FB=ico('fb', 40), SN=ico('sn', 40), WA=ico('wa', 40), TG=ico('tg', 40), VB=ico('vb', 40))
             open(f'{HERE}/tmp/cover_{TAG}.html', 'w').write(cv)
             await render_pdf(br, f'cover_{TAG}.html', f'{HERE}/out/_cover_{TAG}.pdf', 700)
             os.system(f'pdftoppm -r 150 -png -singlefile "{HERE}/out/_cover_{TAG}.pdf" "{HERE}/out/cover_{grade}"')   # the same cover as an image for the Word book
@@ -228,12 +254,12 @@ async def main():
     ti = 0
     if whole:
         for cp in PdfReader(f'{HERE}/out/_cover_{TAG}.pdf').pages: w.add_page(cp)
-        tp = T.pages[0]; tp.merge_page(PdfReader(f'{HERE}/out/_toc_{TAG}.pdf').pages[0]); w.add_page(tp); ti = 1
+        tp = T.pages[0]; tp.merge_transformed_page(PdfReader(f'{HERE}/out/_toc_{TAG}.pdf').pages[0], slide(2)); w.add_page(tp); ti = 1
     for sid, f, n in parts:
         C = PdfReader(f)
         for k in range(n):
             tpl = T.pages[ti]
-            tpl.merge_page(C.pages[k])
+            tpl.merge_transformed_page(C.pages[k], slide(first_no + ti - (1 if whole else 0)))
             w.add_page(tpl)
             ti += 1
     w.compress_identical_objects(remove_identicals=True, remove_orphans=True)

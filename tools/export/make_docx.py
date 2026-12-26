@@ -23,6 +23,8 @@ BASE = 10  # pt
 # light colours only (dark fills print badly) -- one family per grade: (accent text, accent line, soft tint)
 PAL = {'10': ('2A74B8', '4AA3DF', 'E3F1FB'), '11': ('1F8A5B', '3DBB85', 'DEF4E9')}
 GOLD = 'F2B632'; GOLD2 = 'F2B632'
+PHONE = '07702111022'
+OUT_W, INN_W = 12, 17                           # text margins (mm): free edge / binding edge
 FT = 'ئامادەیی هەڵگوردی تێکەڵ ...... پەیمانگای (ژیوا) ...... پەیمانگای (میلان)'   # both grades; «وانیار» no longer exists
 SECNAME = {'s1': 'بەشی یەکەم', 's2': 'بەشی دووەم', 's3': 'بەشی سێیەم', 's4': 'بەشی چوارەم', 's5': 'بەشی پێنجەم', 's6': 'بەشی شەشەم', 's7': 'بەشی حەوتەم'}
 GNAME = {'10': 'پۆلی دەیەمی زانستی', '11': 'پۆلی یازدەیەمی زانستی'}
@@ -105,6 +107,7 @@ if dd is not None:
         lang.set(qn('w:bidi'), 'ckb-IQ')
         set_fonts(rpd)
 
+doc.settings.element.find(qn('w:zoom')).addnext(el('w:mirrorMargins'))     # odd / even pages: the binding margin alternates
 sec0 = doc.sections[0]
 sec0.page_width = Mm(210); sec0.page_height = Mm(297)
 
@@ -616,9 +619,9 @@ def render(blocks, cont, ctx):
 def set_borders(sec, color):
     sp = sec._sectPr
     for e in sp.findall(qn('w:pgBorders')): sp.remove(e)
-    pb = el('w:pgBorders', offsetFrom='page')
+    pb = el('w:pgBorders', offsetFrom='text')      # measured from the text: the frame follows the (mirrored) margins and stays clear of the paper edge
     for side in ('top', 'left', 'bottom', 'right'):
-        pb.append(el('w:' + side, val='double', sz=8, space=14, color=color))
+        pb.append(el('w:' + side, val='double', sz=8, space=4, color=color))
     mar = sp.find(qn('w:pgMar'))
     mar.addnext(pb)
 
@@ -667,14 +670,18 @@ def furniture(sec, sid, th, kick, sub='', title=None):
     field(fp, 'PAGE', color=th[0], sz=24)
     add_run(fp, '   ◆   ', color=GOLD, bold=True, size=BASE - 4)
     add_run(fp, FT, color=th[0], bold=True, size=BASE - 2)
+    add_run(fp, '   ◆   ', color=GOLD, bold=True, size=BASE - 4)
+    add_run(fp, PHONE, color=th[0], bold=True, size=BASE - 2)
     set_borders(sec, th[1])
 
 
 def page_setup(sec):
     sec.page_width = Mm(210); sec.page_height = Mm(297)
-    sec.top_margin = Mm(17.5); sec.bottom_margin = Mm(15.5)
-    sec.left_margin = Mm(9.5); sec.right_margin = Mm(9.5)
-    sec.header_distance = Mm(8); sec.footer_distance = Mm(7)
+    # print-safe + spiral binding: mirrored margins.  The section is LTR, so on odd pages left = pgMar.left (the free edge, 12 mm) and right = pgMar.right
+    # (the spine side of an RTL booklet, 17 mm); on even pages the two swap.  The frame is >= 9 mm from the paper edge, the text >= 12 mm.
+    sec.top_margin = Mm(21); sec.bottom_margin = Mm(18.5)
+    sec.left_margin = Mm(OUT_W); sec.right_margin = Mm(INN_W)
+    sec.header_distance = Mm(11); sec.footer_distance = Mm(10)
 
 
 PPR = 'pStyle keepNext keepLines pageBreakBefore framePr widowControl numPr suppressLineNumbers pBdr shd tabs suppressAutoHyphens kinsoku wordWrap overflowPunct topLinePunct autoSpaceDE autoSpaceDN bidi adjustRightInd snapToGrid spacing ind contextualSpacing mirrorIndents suppressOverlap jc textDirection textAlignment textboxTightWrap outlineLvl divId cnfStyle rPr sectPr pPrChange'.split()
@@ -728,6 +735,9 @@ def toc_rows():
     return rows
 
 
+TOC_D = 0.0
+
+
 def toc_cells(t, ri, text_runs, bm, pg, level, th):
     """one contents row of a 2-column table: [link text | page number (PAGEREF field, cached value pg)], dotted line below"""
     c0, c1 = t.cell(ri, 0), t.cell(ri, 1)
@@ -746,6 +756,7 @@ def toc_cells(t, ri, text_runs, bm, pg, level, th):
     p = c0.paragraphs[0]
     p.paragraph_format.space_before = Pt(0); p.paragraph_format.space_after = Pt(0)
     if level: p.paragraph_format.right_indent = Cm(0.7)
+    if TOC_D: p.paragraph_format.line_spacing = Pt(15 if level == 0 else 13.5)     # long list: exact line pitch, so it fits one page
     hl = el('w:hyperlink', anchor=bm); hl.set(qn('w:history'), '1')
     p._p.append(hl)
     for txt_, col, bold, size in text_runs:
@@ -756,8 +767,9 @@ def toc_cells(t, ri, text_runs, bm, pg, level, th):
         hl.append(r._r)
     q = c1.paragraphs[0]
     q.paragraph_format.space_before = Pt(0); q.paragraph_format.space_after = Pt(0); q.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    if TOC_D: q.paragraph_format.line_spacing = Pt(15 if level == 0 else 13.5)
     def run_with(child):
-        rr = q.add_run(); rpr = rr._r.get_or_add_rPr(); set_fonts(rpr); rpr.append(el('w:b')); rpr.append(el('w:color', val=th[0])); rpr.append(el('w:sz', val=int((BASE + (1 if level == 0 else 0)) * 2)))
+        rr = q.add_run(); rpr = rr._r.get_or_add_rPr(); set_fonts(rpr); rpr.append(el('w:b')); rpr.append(el('w:color', val=th[0])); rpr.append(el('w:sz', val=int((BASE + (1 if level == 0 else 0) - TOC_D) * 2)))
         rr._r.append(child)
     run_with(el('w:fldChar', fldCharType='begin'))
     it = OxmlElement('w:instrText'); it.set(qn('xml:space'), 'preserve'); it.text = f' PAGEREF {bm} \\h '
@@ -780,16 +792,18 @@ def make_toc(th, pages):
     rpr = r._r.get_or_add_rPr(); set_fonts(rpr); rpr.append(el('w:color', val=th[0]))
     rows = toc_rows()
     n = sum(1 + len(les) for _, _, _, les in rows)
-    wcm = (210 - 21) / 10 - 0.3
+    global TOC_D
+    TOC_D = 1.0 if n > 34 else 0.0                     # a long contents list (grade 11) is set one point smaller so it stays on ONE page
+    wcm = (210 - OUT_W - INN_W) / 10 - 0.3
     t = make_table(doc, n, 2, wcm)
     set_col_width(t, [wcm - 2.4, 2.4])
     for r_ in t.rows:
         r_._tr.get_or_add_trPr().append(el('w:cantSplit'))
     ri = 0
     for sid, kick, sub, les in rows:
-        toc_cells(t, ri, [(kick, th[0], True, BASE + 1), ('   ' + sub, '17233D', True, BASE + 1)], f'les_{sid}_0', pages.get(f'les_{sid}_0', 0), 0, th); ri += 1
+        toc_cells(t, ri, [(kick, th[0], True, BASE + 1 - TOC_D), ('   ' + sub, '17233D', True, BASE + 1 - TOC_D)], f'les_{sid}_0', pages.get(f'les_{sid}_0', 0), 0, th); ri += 1
         for i, (num, title) in enumerate(les):
-            toc_cells(t, ri, [((f'بەندی ({num})   ' if num else ''), th[0], True, BASE), (title, '17233D', False, BASE)], f'les_{sid}_{i}', pages.get(f'les_{sid}_{i}', 0), 1, th); ri += 1
+            toc_cells(t, ri, [((f'بەندی ({num})   ' if num else ''), th[0], True, BASE - TOC_D), (title, '17233D', False, BASE - TOC_D)], f'les_{sid}_{i}', pages.get(f'les_{sid}_{i}', 0), 1, th); ri += 1
 
 
 def main():
@@ -818,7 +832,7 @@ def main():
         if n > 0 or front: sec = doc.add_section(WD_SECTION.NEW_PAGE)
         page_setup(sec)
         furniture(sec, sid, th, kick, sub)
-        width_cm = (210 - 19) / 10 - 0.2
+        width_cm = (210 - OUT_W - INN_W) / 10 - 0.2
         ctx = Ctx(sid, th, width_cm)
         ctx.newpage = False
         ctx.is_first = RFROM == 0; ctx.first_block = blocks[0]

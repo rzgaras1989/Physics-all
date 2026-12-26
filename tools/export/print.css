@@ -1,14 +1,14 @@
 /* print / PDF design of the booklet -- ONE design for both grades (only the colours differ, set per grade by print.js):
    white paper, light colours, thin frame drawn by build_pdf.py; the text runs almost up to the frame (small @page margins) */
 :root{--kfont:"S Jihad","Vazirmatn","Naskh",sans-serif;--sec-a:#2a74b8;--sec-b:#4aa3df;--hd-a:#2a74b8;--hd-b:#4aa3df;--hd-soft:#e3f1fb;--hd-gold:#f2b632;--hd-ink:#1d5f9a;--paper:#fff;--paper2:#f6f8fd;--ink:#14213a;--line:#d9e0ee;--ans-bg:#fff8ef;--sol-bg:#f5f9ff;--accent:var(--hd-b);--accent2:#7c3aed;--accent3:#d97706}
-@page{size:A4;margin:15mm 8.5mm 14.5mm 8.5mm}
+@page{size:A4;margin:17.5mm 14.5mm 17.2mm 14.5mm}  /* symmetric column; build_pdf.py shifts every page by +-3.5 mm (odd / even) so the binding side gets the wider margin */
 *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 html,body{height:auto!important;overflow:visible!important;background:none!important;font-family:var(--kfont);font-size:13.5px;line-height:1.56;color:var(--ink);font-weight:500}
 main{display:block}
 a{color:inherit;text-decoration:none}
 .mk{position:absolute;font-size:2px;line-height:0;color:rgba(255,255,255,.02);pointer-events:none}
 /* the title box of a part */
-.sec-title{margin:0 8mm 3.5mm!important;padding:.3em .8em!important;border-radius:16px!important;border:2pt solid var(--hd-b)!important;background:linear-gradient(180deg,var(--hd-soft),#fff)!important;box-shadow:0 0 0 2.5px #fff,0 0 0 4px var(--hd-gold);text-align:center;break-inside:avoid;break-after:avoid}
+.sec-title{margin:0 5mm 3.5mm!important;padding:.3em .8em!important;border-radius:16px!important;border:2pt solid var(--hd-b)!important;background:linear-gradient(180deg,var(--hd-soft),#fff)!important;box-shadow:0 0 0 2.5px #fff,0 0 0 4px var(--hd-gold);text-align:center;break-inside:avoid;break-after:avoid}
 .sec-title .b-p{font-size:1.1em}
 .sec-title+.b-h.lv1{break-before:avoid;page-break-before:avoid}
 /* headings -- light tinted bars, never dark fills */
