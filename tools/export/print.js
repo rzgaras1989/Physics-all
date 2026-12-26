@@ -7,7 +7,7 @@ const THEME = {                                   // light colours (print well):
   '11': ['#1f8a5b', '#3dbb85', '#def4e9'],
 };
 const d = await (await fetch(`/export/data/${grade === '11' ? 'g11_' : ''}${sec}.json`)).json();
-const th = THEME[grade] || THEME['10'];
+const th = q.get('pa') ? ['#' + q.get('pa'), '#' + q.get('pb'), '#' + q.get('ps')] : (THEME[grade] || THEME['10']);     // per-part colour family
 const root = document.documentElement;
 root.style.setProperty('--hd-a', th[0]); root.style.setProperty('--hd-b', th[1]); root.style.setProperty('--hd-soft', th[2]);
 root.style.setProperty('--hd-ink', th[0]); root.style.setProperty('--sec-a', th[0]); root.style.setProperty('--sec-b', th[1]);

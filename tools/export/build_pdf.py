@@ -5,6 +5,7 @@ usage: build_pdf.py <grade 10|11> [sections s1 s2 ...] [--out file.pdf] [--nocov
 import sys, asyncio, json, re, os, html, subprocess
 from playwright.async_api import async_playwright
 from pypdf import PdfReader, PdfWriter, Transformation
+import partpal
 HERE = os.path.dirname(os.path.abspath(__file__))
 BASE = 'http://localhost:8765'
 # light colours only (dark fills print badly): a = accent text, b = accent line, soft = tint, soft2 = lighter tint
@@ -41,7 +42,7 @@ def margins(pno):
 TAG = os.path.basename(out).replace('.pdf', '').replace(' ', '_')
 
 # the same footer on both grades: only the two institutes that exist today
-FT = 'ئامادەیی هەڵگوردی تێکەڵ ...... پەیمانگای (ژیوا) ...... پەیمانگای (میلان)'
+FT = 'ئامادەیی هەڵگورد ...... پەیمانگای (ژیوا) ...... پەیمانگای (میلان)'
 SECNAME = {1: 'یەکەم', 2: 'دووەم', 3: 'سێیەم', 4: 'چوارەم', 5: 'پێنجەم', 6: 'شەشەم', 7: 'حەوتەم', 8: 'هەشتەم'}
 
 def txt(h):
@@ -103,10 +104,10 @@ COVER = '''<!doctype html><html lang="ckb" dir="rtl"><head><meta charset="utf-8"
 .top p{margin:.26em 0;font-size:16.5px;font-weight:700;line-height:1.8;color:#24304c;position:relative}
 .top p.w{color:var(--a);font-weight:900;font-size:20px;margin-top:.7em}
 .who{position:absolute;top:179mm;left:20mm;right:20mm;height:56mm;border-radius:8mm;background:#fff;border:1.6pt solid var(--b);display:flex;align-items:center;padding:0 9mm;gap:8mm}
-.who .nm{flex:1;text-align:center;border-inline-start:2pt dashed var(--b);padding-inline-start:8mm}
+.who .nm{flex:1.35;text-align:center;border-inline-start:2pt dashed var(--b);padding-inline-start:6mm}
 .who .nm small{display:block;font-size:19px;font-weight:800;color:var(--a);margin-bottom:.2em}
-.who .nm b{display:block;font-size:44px;font-weight:900;color:#17233d;line-height:1.3;background:linear-gradient(transparent 62%,var(--gold) 62%,var(--gold) 92%,transparent 92%)}
-.who ul{list-style:none;margin:0;padding:0;flex:1.15;font-size:19px;font-weight:800;line-height:2;color:#24304c}
+.who .nm b{display:inline-block;white-space:nowrap;font-size:40px;font-weight:900;color:var(--a);line-height:1.4;padding:0 .25em .02em;border-bottom:4px solid var(--b);border-radius:3px}
+.who ul{list-style:none;margin:0;padding:0;flex:1;font-size:19px;font-weight:800;line-height:2;color:#24304c}
 .who li:before{content:"";display:inline-block;width:.55em;height:.55em;border-radius:50%;background:var(--b);margin-inline-end:.55em;box-shadow:0 0 0 2px var(--soft)}
 .soc{position:absolute;left:20mm;right:20mm;bottom:19mm;display:flex;flex-direction:column;gap:3.6mm}
 .row{display:flex;gap:3.6mm}
@@ -119,9 +120,9 @@ COVER = '''<!doctype html><html lang="ckb" dir="rtl"><head><meta charset="utf-8"
 <svg class="atom" viewBox="-100 -100 200 200" fill="none" stroke="var(--b)" stroke-width="1.1"><ellipse rx="92" ry="34"/><ellipse rx="92" ry="34" transform="rotate(60)"/><ellipse rx="92" ry="34" transform="rotate(120)"/><circle r="8" fill="var(--gold)" stroke="none"/><circle cx="92" r="5" fill="var(--a)" stroke="none"/><circle cx="-46" cy="-79.7" r="5" fill="var(--a)" stroke="none"/><circle cx="-46" cy="79.7" r="5" fill="var(--a)" stroke="none"/></svg>
 <svg class="atom2" viewBox="-100 -100 200 200" fill="none" stroke="var(--b)" stroke-width="1.2"><ellipse rx="92" ry="34"/><ellipse rx="92" ry="34" transform="rotate(60)"/><ellipse rx="92" ry="34" transform="rotate(120)"/><circle r="7" fill="var(--gold)" stroke="none"/></svg>
 <div class="top"><h1>فیزیا</h1><h2>@@GN@@</h2>@@P@@</div>
-<div class="who"><ul><li>ئامادەیی هەڵگوردی تێکەڵ</li><li>پەیمانگای (ژیوا)</li><li>پەیمانگای (میلان)</li></ul><div class="nm"><small>مامۆستا</small><b>م. ڕزگار سعید</b></div></div>
+<div class="who"><ul><li>ئامادەیی هەڵگورد</li><li>پەیمانگای (ژیوا)</li><li>پەیمانگای (میلان)</li></ul><div class="nm"><small>مامۆستا</small><b>م. ڕزگار سعید</b></div></div>
 <div class="soc"><div class="row"><div class="pill">@@FB@@ Rzgar Saeed</div><div class="pill">@@SN@@ Rzgar Saeed <small>(rzgarfizia)</small></div></div>
-<div class="row"><div class="pill ph"><span class="ic"><span>@@WA@@WhatsApp</span><span>@@TG@@Telegram</span><span>@@VB@@Viber</span></span><span>@@PHONE@@</span></div></div></div>
+<div class="row"><div class="pill ph"><span class="ic"><span>@@WA@@</span><span>@@TG@@</span><span>@@VB@@</span></span><span>@@PHONE@@</span></div></div></div>
 </div></body></html>'''
 
 # ----------------------------------------------------------------------------------------------- contents page (page 2)
@@ -154,18 +155,15 @@ TPL = '''<!doctype html><html lang="ckb" dir="rtl"><head><meta charset="utf-8"><
 .hd .bd{background:var(--gold);color:#17233d;border-radius:99px;padding:0 .8em;font-size:11.5px}
 .ft{position:absolute;bottom:9.5mm;left:var(--tl);right:var(--tr);height:6.2mm;border-top:1.1pt solid var(--b);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;color:var(--a);padding-top:.4mm}
 .num{position:absolute;left:0;top:50%;transform:translateY(-44%);min-width:8mm;height:6mm;padding:0 2.4mm;border-radius:99px;background:var(--a);color:#fff;font:800 12.5px "Vazirmatn",sans-serif;display:flex;align-items:center;justify-content:center}
-.ph{position:absolute;right:0;top:50%;transform:translateY(-44%);direction:ltr;display:flex;align-items:center;gap:1.2mm;font:800 12px "Vazirmatn",sans-serif;color:var(--a);letter-spacing:.3px}
-.ph svg{width:3.2mm;height:3.2mm}
 .dm{position:absolute;top:50%;width:1.7mm;height:1.7mm;background:var(--gold);transform:translateY(-50%) rotate(45deg)}
 </style></head><body>@@PAGES@@</body></html>'''
 
-PHONE_ICO = '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.6a1 1 0 0 1-.25 1z"/></svg>'
-
-def page_html(no, mid):
+def page_html(no, mid, pp=None):
     tl, tr = margins(no)
-    return (f'<div class="pg" style="--tl:{tl}mm;--tr:{tr}mm"><div class="f1"></div><div class="f2"></div>'
+    pv = f';--a:{pp["a"]};--b:{pp["b"]};--soft:{pp["soft"]};--soft2:{pp["soft2"]};--ink:{pp["ink"]}' if pp else ''
+    return (f'<div class="pg" style="--tl:{tl}mm;--tr:{tr}mm{pv}"><div class="f1"></div><div class="f2"></div>'
             f'<div class="hd"><span class="t">فیزیا : {GN}</span><span class="sp"></span>{mid}<span class="sp"></span><span class="r">ئامادەکردنی م. ڕزگار سعید</span></div>'
-            f'<div class="ft">{FT}<span class="ph">{PHONE_ICO}{PHONE}</span><span class="num">{no}</span></div></div>')
+            f'<div class="ft">{FT}<span class="num">{no}</span></div></div>')
 
 def fill(t, **kw):
     t = t.replace('@@BASE@@', BASECSS).replace('@@VARS@@', VARS)
@@ -201,7 +199,7 @@ async def main():
             pg = await br.new_page(viewport={'width': 760, 'height': 1000})
             errs = []
             pg.on('pageerror', lambda e: errs.append(str(e)))
-            await pg.goto(f'{BASE}/export/print.html?sec={sid}&grade={grade}&z={ZOOM}' + (f'&from={RFROM}' if RFROM else '') + (f'&to={RTO}' if RTO else ''))
+            await pg.goto(f'{BASE}/export/print.html?sec={sid}&grade={grade}&z={ZOOM}&pa={partpal.part(grade, sid)["a"][1:]}&pb={partpal.part(grade, sid)["b"][1:]}&ps={partpal.part(grade, sid)["soft"][1:]}' + (f'&from={RFROM}' if RFROM else '') + (f'&to={RTO}' if RTO else ''))
             await pg.wait_for_function('window.READY===1', timeout=240000)
             f = f'{HERE}/out/_c_{TAG}_{sid}.pdf'
             await pg.pdf(path=f, format='A4', print_background=True, prefer_css_page_size=True)
@@ -225,7 +223,7 @@ async def main():
         if whole:
             lines = []
             for sid, kick, sub, pn, ls in rows:
-                lines.append(f'<div class="sec"><div class="sh"><span class="bd">{html.escape(kick)}</span><span class="st">{html.escape(sub)}</span><i class="dots"></i><span class="pn">{pn}</span></div><div class="ls">' +
+                lines.append(f'<div class="sec" style="--a:{partpal.part(grade, sid)["a"]};--b:{partpal.part(grade, sid)["b"]};--soft:{partpal.part(grade, sid)["soft"]}"><div class="sh"><span class="bd">{html.escape(kick)}</span><span class="st">{html.escape(sub)}</span><i class="dots"></i><span class="pn">{pn}</span></div><div class="ls">' +
                              ''.join(f'<div class="l"><span class="n">{("بەندی <bdi dir=ltr>(" + num + ")</bdi>") if num else ""}</span><span>{html.escape(title)}</span><i class="dots"></i><span class="pn">{pg}</span></div>' for num, title, pg in ls) + '</div></div>')
             for tz in [round(1.0 - .02 * i, 2) for i in range(0, 21)]:         # the contents must stay on ONE page (a longer list is shrunk)
                 open(f'{HERE}/tmp/toc_{TAG}.html', 'w').write(fill(TOC, ROWS=''.join(lines), TZ=str(tz)))
@@ -245,7 +243,7 @@ async def main():
             kick, sub = kick_of(sid)
             mid = f'<span class="bd">{html.escape(kick)}</span><span class="m">{html.escape(sub)}</span>'
             for _ in range(n):
-                pages.append(page_html(no, mid)); no += 1
+                pages.append(page_html(no, mid, partpal.part(grade, sid))); no += 1
         open(f'{HERE}/tmp/tpl_{TAG}.html', 'w').write(fill(TPL, PAGES=''.join(pages)))
         await render_pdf(br, f'tpl_{TAG}.html', f'{HERE}/out/_tpl_{TAG}.pdf', 800)
         await br.close()

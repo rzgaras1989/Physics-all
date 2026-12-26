@@ -1,3 +1,5 @@
+import json
+import os
 """real motion for figures made from data (scene.js): applied to every scene block after the figures are built.
  - tail-to-head construction: when a vector starts where an earlier vector ends, it slides there from the start of that earlier vector (item option fr)
  - per-figure recipes (RECIPES): objects that fly in / move (a car, a plane, a ball, a block ...) with the key-frame motion of scene.js (mv.kf)"""
@@ -239,6 +241,48 @@ def graph_order(sc):
                 d['a'] = round(max(0, min(.9, a0)), 3); d['b'] = round(min(1, a0 + .08), 3)
     if changed: sc['D'] = max(sc.get('D', 2.2), 3.6)
 
+NUDGE = None
+def nudge(sc, bid):
+    """labels that sat on a line (found by test/nudge.html: the glyph pixels of a label against the stroke pixels of the figure, final state)
+    are moved to the nearest free spot; tools/nudge.json = {scene id: [[item index, dx, dy, first letters of the label]]}"""
+    global NUDGE
+    if NUDGE is None:
+        p = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'nudge.json')
+        NUDGE = json.load(open(p)) if os.path.exists(p) else {}
+    for i, dx, dy, hint in NUDGE.get(bid, []):
+        it = sc['items'][i] if i < len(sc['items']) else None
+        if not it or it.get('k') not in ('tx', 'cap'): continue
+        s = it.get('s') or ''.join((str(q[0]) + (str(q[1]) if len(q) > 1 and q[1] else '')) for q in it.get('p', []) if q)
+        if not str(s).startswith(hint[:6]): continue
+        it['x'] = round(it['x'] + dx, 1); it['y'] = round(it['y'] + dy, 1)
+
+FIXES = None
+def figfix(sc, bid):
+    """hand-made corrections that the automatic nudge cannot find (tools/figfix.json):
+    {scene id: {"shift": [dx, dy, [item indexes that stay]], "set": [[item index, {field: value}]]}}"""
+    global FIXES
+    if FIXES is None:
+        p = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'figfix.json')
+        FIXES = json.load(open(p)) if os.path.exists(p) else {}
+    fx = FIXES.get(bid)
+    if not fx: return
+    if fx.get('shift'):
+        dx, dy, keep = fx['shift']
+        for i, it in enumerate(sc['items']):
+            if i in keep: continue
+            for k in ('x', 'x1', 'x2'):
+                if k in it and isinstance(it[k], (int, float)): it[k] = round(it[k] + dx, 1)
+            for k in ('y', 'y1', 'y2'):
+                if k in it and isinstance(it[k], (int, float)): it[k] = round(it[k] + dy, 1)
+            if isinstance(it.get('p'), list) and it['k'] == 'pl' or it['k'] in ('ls', 'sl', 'mr', 'pm'):
+                pp = it.get('p')
+                if isinstance(pp, list) and pp and isinstance(pp[0], (int, float)):
+                    it['p'] = [round(v + (dx if j % 2 == 0 else dy), 1) for j, v in enumerate(pp)]
+    for i, d in fx.get('set', []):
+        sc['items'][i].update(d)
+    if fx.get('W'): sc['W'] = fx['W']
+    if fx.get('H'): sc['H'] = fx['H']
+
 def apply(blocks):
     n = 0
     for b in walk(blocks):
@@ -251,5 +295,7 @@ def apply(blocks):
             graph_order(sc)
             fn = RECIPES.get(b['id'])
             if fn: fn(sc)
+            nudge(sc, b['id'])
+            figfix(sc, b['id'])
             sc['_m'] = 1; n += 1
     return blocks

@@ -51,7 +51,9 @@ for p in files:
     import motion; d['blocks'] = motion.apply(d['blocks'])
     if replaced: print('  patched', sid, ' '.join(replaced))
     d['blocks'], nsol = solwrap.apply(sid, d['blocks'])
+    import solfill; d['blocks'] = solfill.apply(d['blocks'])
     d['blocks'] = solcenter.apply(d['blocks'])
+    import tidycol; d['blocks'] = tidycol.apply(d['blocks'])
     if nsol: print('  solutions hidden', sid, nsol)
     def media_of(arr):
         for b in arr:

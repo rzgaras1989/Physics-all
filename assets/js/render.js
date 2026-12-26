@@ -55,7 +55,7 @@ export function fitOne(box, target, min, fix) {
   target.style.fontSize = '';
   if (fix) fix();
   if (!box.clientWidth || !over(box)) return;
-  if (box.classList.contains('b-eq') && contentW(box) > box.clientWidth / 0.8) {
+  if (box.classList.contains('b-eq') && !box.classList.contains('given') && contentW(box) > box.clientWidth / 0.8) {
     // too long to just shrink: break the calculation chain before each = / arrow
     for (const m of [...box.querySelectorAll('math')]) if (m.getBoundingClientRect().width && m.scrollWidth) breakMath(m, 'rel');
     if (!over(box)) return;
@@ -159,7 +159,23 @@ function splitMath(root, block) {
     breakMath(m, 'gap');
   }
 }
+// the "given data" line of a solution (R₁ = 4.0 Ω ، R₂ = 8.0 Ω ، …) is ONE row: the whole row shrinks until it fits the width
+function fitGivens(p) {
+  p.style.fontSize = ''; p.style.whiteSpace = '';
+  for (const m of p.querySelectorAll('math')) m.style.fontSize = '';
+  const avail = p.clientWidth;
+  if (!avail) return true;
+  p.style.whiteSpace = 'nowrap';
+  const w = p.scrollWidth;
+  if (w > avail + 0.5) {
+    const f = Math.max(0.5, (avail / w) * 0.985);
+    p.style.fontSize = f.toFixed(3) + 'em';
+    if (p.scrollWidth > p.clientWidth + 1.5) { p.style.fontSize = ''; p.style.whiteSpace = ''; return false; }   // cannot fit even at the smallest size: wrap as text
+  }
+  return true;
+}
 export function fitInline(p, min) {
+  if (p.querySelectorAll('.bdg.given').length >= 2 && fitGivens(p)) return;
   const ms = [...p.querySelectorAll('math')];
   ms.forEach((m) => { m.style.fontSize = ''; });
   const avail = p.clientWidth;

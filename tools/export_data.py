@@ -9,9 +9,13 @@ for p in sorted(glob.glob(f'{src}/s*.json') + glob.glob(f'{src}/k*.json')):
     sid = os.path.basename(p)[:-5]
     outname = ('g11_' + sid) if sid.startswith('k') else sid
     d = prep.load(p)
-    d['blocks'], _ = patches.apply(d['blocks'])
+    # grade 10 sections 5 and 6: the printed / Word book keeps the ORIGINAL pictures of the book (the app shows the redrawn ones); the tables redrawn as figures stay
+    keep = (lambda m: m[:3] in ('s5-', 's6-') and m not in ('s5-03', 's5-18', 's6-12', 's6-13')) if sid in ('s5', 's6') else None
+    d['blocks'], _ = patches.apply(d['blocks'], orig_pred=keep)
     import motion; d['blocks'] = motion.apply(d['blocks'])
     d['blocks'], _ = solwrap.apply(sid, d['blocks'])
+    import solfill; d['blocks'] = solfill.apply(d['blocks'])
     d['blocks'] = solcenter.apply(d['blocks'])
+    import tidycol; d['blocks'] = tidycol.apply(d['blocks'])
     json.dump({'blocks': d['blocks'], 'toc': d['toc']}, open(f'{dst}/{outname}.json', 'w'), ensure_ascii=False)
     print(sid, len(d['blocks']))

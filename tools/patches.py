@@ -446,8 +446,8 @@ def _twins():
         _TW = dict(svg_s2.FIGS); _TW.update(svg_s3.FIGS)
     return _TW
 
-def apply(blocks):
-    """returns (new_blocks, replaced_names)"""
+def apply(blocks, orig_pred=None):
+    """returns (new_blocks, replaced_names); orig_pred(media name) -> True keeps the original picture (used for the printed / Word book of grade 10 sections 5 and 6)"""
     done = []
     def walk(arr):
         out = []
@@ -471,6 +471,8 @@ def apply(blocks):
                 new = {'id': b['id'] + 'n', 't': 'svg', 'h': svg_s, 'w': max(b.get('w') or 0, fw)}
                 done.append(b['m'] + '+svg')
                 out.append(new); continue
+            if b.get('t') == 'img' and orig_pred and orig_pred(b['m']):
+                out.append(b); continue
             if b.get('t') == 'img':
                 rep = build(b['m'], b)
                 if rep is not None:

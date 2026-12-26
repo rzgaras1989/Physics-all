@@ -12,6 +12,7 @@ from docx.oxml.ns import qn
 from docx.oxml import OxmlElement, parse_xml
 from lxml import html as LH, etree
 import mathml2omml
+import partpal
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -21,11 +22,11 @@ FONT = '47_Sarchia_Jihad'
 MFONT = 'Cambria Math'
 BASE = 10  # pt
 # light colours only (dark fills print badly) -- one family per grade: (accent text, accent line, soft tint)
-PAL = {'10': ('2A74B8', '4AA3DF', 'E3F1FB'), '11': ('1F8A5B', '3DBB85', 'DEF4E9')}
+PAL = {'10': ('2A74B8', '4AA3DF', 'E3F1FB'), '11': ('1F8A5B', '3DBB85', 'DEF4E9')}      # cover / contents; every part has its own family (partpal.py)
 GOLD = 'F2B632'; GOLD2 = 'F2B632'
 PHONE = '07702111022'
 OUT_W, INN_W = 12, 17                           # text margins (mm): free edge / binding edge
-FT = 'ئامادەیی هەڵگوردی تێکەڵ ...... پەیمانگای (ژیوا) ...... پەیمانگای (میلان)'   # both grades; «وانیار» no longer exists
+FT = 'ئامادەیی هەڵگورد ...... پەیمانگای (ژیوا) ...... پەیمانگای (میلان)'   # both grades; «وانیار» no longer exists
 SECNAME = {'s1': 'بەشی یەکەم', 's2': 'بەشی دووەم', 's3': 'بەشی سێیەم', 's4': 'بەشی چوارەم', 's5': 'بەشی پێنجەم', 's6': 'بەشی شەشەم', 's7': 'بەشی حەوتەم'}
 GNAME = {'10': 'پۆلی دەیەمی زانستی', '11': 'پۆلی یازدەیەمی زانستی'}
 ARAB = re.compile(r'[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]')
@@ -670,8 +671,6 @@ def furniture(sec, sid, th, kick, sub='', title=None):
     field(fp, 'PAGE', color=th[0], sz=24)
     add_run(fp, '   ◆   ', color=GOLD, bold=True, size=BASE - 4)
     add_run(fp, FT, color=th[0], bold=True, size=BASE - 2)
-    add_run(fp, '   ◆   ', color=GOLD, bold=True, size=BASE - 4)
-    add_run(fp, PHONE, color=th[0], bold=True, size=BASE - 2)
     set_borders(sec, th[1])
 
 
@@ -801,6 +800,7 @@ def make_toc(th, pages):
         r_._tr.get_or_add_trPr().append(el('w:cantSplit'))
     ri = 0
     for sid, kick, sub, les in rows:
+        th = partpal.hexs(partpal.part(grade, sid))                    # the contents carry each part's own colour
         toc_cells(t, ri, [(kick, th[0], True, BASE + 1 - TOC_D), ('   ' + sub, '17233D', True, BASE + 1 - TOC_D)], f'les_{sid}_0', pages.get(f'les_{sid}_0', 0), 0, th); ri += 1
         for i, (num, title) in enumerate(les):
             toc_cells(t, ri, [((f'بەندی ({num})   ' if num else ''), th[0], True, BASE - TOC_D), (title, '17233D', False, BASE - TOC_D)], f'les_{sid}_{i}', pages.get(f'les_{sid}_{i}', 0), 1, th); ri += 1
@@ -831,9 +831,10 @@ def main():
         sub = ptxt(f0['kids'][1]['h']) if f0.get('t') == 'box' and len(f0['kids']) > 1 else ''
         if n > 0 or front: sec = doc.add_section(WD_SECTION.NEW_PAGE)
         page_setup(sec)
-        furniture(sec, sid, th, kick, sub)
+        pth = partpal.hexs(partpal.part(grade, sid))
+        furniture(sec, sid, pth, kick, sub)
         width_cm = (210 - OUT_W - INN_W) / 10 - 0.2
-        ctx = Ctx(sid, th, width_cm)
+        ctx = Ctx(sid, pth, width_cm)
         ctx.newpage = False
         ctx.is_first = RFROM == 0; ctx.first_block = blocks[0]
         render(blocks, doc, ctx)
