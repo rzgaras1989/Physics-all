@@ -41,8 +41,8 @@ html:has(body.sk-open){overflow:hidden}
 .sk-app{position:absolute;inset:0;overflow:hidden;background:#0f1628}
 .sk-stage{position:absolute;left:0;right:0;top:0;height:var(--ch,100%);background:#0f1628;overflow:hidden}
 .sk-cv{position:absolute;left:50%;top:0;transform:translateX(-50%);display:block;touch-action:none;background:#343c52}
-.sk-toast{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:none;max-width:min(92%,460px);padding:9px 14px;border-radius:14px;background:rgba(16,22,40,.92);color:#fff;font-size:13.5px;line-height:1.7;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.4)}
-.sk-ready{position:absolute;inset:auto 12px 14px 12px;display:none;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;padding:12px;border-radius:16px;background:rgba(16,22,40,.95);box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.sk-toast{z-index:10;position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:none;max-width:min(92%,460px);padding:9px 14px;border-radius:14px;background:rgba(16,22,40,.92);color:#fff;font-size:13.5px;line-height:1.7;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+.sk-ready{z-index:10;position:absolute;inset:auto 12px 14px 12px;display:none;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;padding:12px;border-radius:16px;background:rgba(16,22,40,.95);box-shadow:0 10px 30px rgba(0,0,0,.5)}
 .sk-ready span{font-weight:800;color:#8cf0b4}
 .sk-ready button{height:42px;padding:0 18px;border-radius:12px;border:0;font-weight:800;font-size:14.5px;display:inline-flex;align-items:center;gap:6px}
 .sk-ready .go{background:#ffe27a;color:#1a1a1a}
@@ -86,7 +86,7 @@ html:has(body.sk-open){overflow:hidden}
 .sk-app.recing .sk-tb .rec::after{width:14px;height:16px;border-radius:2px;background:none;border-left:4px solid #1a1a1a;border-right:4px solid #1a1a1a;box-sizing:border-box}
 .sk-app.rpaused .sk-tb .rec::after{width:0;height:0;border-radius:0;background:none;border:0;border-top:9px solid transparent;border-bottom:9px solid transparent;border-left:15px solid #1a1a1a;box-sizing:border-box}
 /* the start button on the page */
-.sk-start{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);display:inline-flex;align-items:center;gap:10px;height:56px;padding:0 28px;border-radius:999px;border:0;background:#ffd43b;color:#1a1a1a;font:800 19px/1 inherit;box-shadow:0 8px 26px rgba(0,0,0,.35),0 0 0 6px rgba(255,212,59,.3)}
+.sk-start{z-index:7;position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);display:inline-flex;align-items:center;gap:10px;height:56px;padding:0 28px;border-radius:999px;border:0;background:#ffd43b;color:#1a1a1a;font:800 19px/1 inherit;box-shadow:0 8px 26px rgba(0,0,0,.35),0 0 0 6px rgba(255,212,59,.3)}
 .sk-start svg{width:22px;height:22px}
 .sk-start[hidden]{display:none}
 /* while recording the deck hides; only a small pill stays (the dots bring the deck back for a moment) */
@@ -152,7 +152,31 @@ html:has(body.sk-open){overflow:hidden}
 }
 
 /* the writing waits (auto-pause): a hint on the screen only - never part of the recording (the recording is the canvas) */
-.sk-hold{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:none;align-items:center;gap:8px;padding:9px 16px;border-radius:999px;background:rgba(16,22,40,.92);color:#ffe27a;font-weight:800;font-size:13.5px;box-shadow:0 6px 20px rgba(0,0,0,.45);pointer-events:none;white-space:nowrap;max-width:94%}
+.sk-hold{z-index:10;position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:none;align-items:center;gap:8px;padding:9px 16px;border-radius:999px;background:rgba(16,22,40,.92);color:#ffe27a;font-weight:800;font-size:13.5px;box-shadow:0 6px 20px rgba(0,0,0,.45);pointer-events:none;white-space:nowrap;max-width:94%}
 .sk-hold svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;flex:0 0 auto}
 .sk-app.holding .sk-hold{display:inline-flex}
 .sk-app.holding.rpaused .sk-hold{display:none}
+
+/* ---- HTML animation window on the board (shikar-sim.js) */
+.sk-simb{position:absolute;top:calc(env(safe-area-inset-top) + 8px);left:50px;width:34px;height:34px;border-radius:50%;border:0;background:rgba(16,22,40,.55);color:#fff;display:inline-flex;align-items:center;justify-content:center;padding:0}
+.sk-simb svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sk.clean .sk-simb{display:none}
+.sk-sim{position:absolute;z-index:6;display:flex;flex-direction:column;background:#000;border-radius:14px;overflow:hidden;box-shadow:0 10px 34px rgba(0,0,0,.55),0 0 0 2px rgba(255,255,255,.55);direction:ltr}
+.sk-sim .bar{flex:0 0 30px;display:flex;align-items:center;gap:2px;padding:0 4px 0 10px;background:linear-gradient(#26325a,#1a2340);color:#fff;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.sk-sim .bar .t{flex:1;min-width:0;font:700 12.5px/1 inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl;text-align:right;opacity:.9}
+.sk-sim .bar button{flex:0 0 30px;height:30px;border:0;background:none;color:#fff;font-size:16px;padding:0}
+.sk-sim iframe{flex:1;min-height:0;width:100%;border:0;background:#000;display:block}
+.sk-sim .rs{position:absolute;right:0;bottom:0;width:30px;height:30px;touch-action:none;background:linear-gradient(135deg,transparent 52%,rgba(255,255,255,.85) 52%,rgba(255,255,255,.85) 60%,transparent 60%,transparent 70%,rgba(255,255,255,.85) 70%,rgba(255,255,255,.85) 78%,transparent 78%)}
+.sk-simsheet{position:absolute;inset:0;z-index:20;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.5)}
+.sk-simbox{box-sizing:border-box;width:min(100%,520px);max-height:86%;overflow:auto;padding:16px 16px calc(env(safe-area-inset-bottom) + 14px);border-radius:20px 20px 0 0;background:#161e38;color:#fff;display:flex;flex-direction:column;gap:10px;direction:rtl;text-align:right}
+.sk-simbox b{font-size:17px}
+.sk-simbox p{margin:0;font-size:13.5px;line-height:1.9;opacity:.85}
+.sk-simbox .pk{height:48px;border:0;border-radius:14px;background:#ffd43b;color:#1a1a1a;font:800 15px/1 inherit}
+.sk-simbox .cl{height:42px;border:0;border-radius:12px;background:#2c3a62;color:#fff;font:700 14px/1 inherit}
+.sk-simbox .lst{display:flex;flex-direction:column;gap:6px}
+.sk-simbox .lst .no{opacity:.6;text-align:center}
+.sk-simbox .it{display:flex;gap:6px}
+.sk-simbox .it .op{flex:1;min-width:0;display:flex;justify-content:space-between;align-items:center;gap:8px;height:44px;padding:0 12px;border:0;border-radius:12px;background:#243158;color:#fff;text-align:right}
+.sk-simbox .it .op b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sk-simbox .it .op small{opacity:.6;flex:0 0 auto}
+.sk-simbox .it .dl{flex:0 0 44px;height:44px;border:0;border-radius:12px;background:#3a2330;color:#ff9aa8}

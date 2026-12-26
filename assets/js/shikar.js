@@ -6,6 +6,7 @@ import { generate, MAX_PAGES } from './shikar-gen.js';
 import { settings } from './store.js';
 import { getFont, setFont, fontChips, BOARD } from './shikar-fonts.js';
 import { drawAnim, animRest } from './anim.js';
+import { mountSim, simIcon } from './shikar-sim.js';
 
 const VW = 1080, VH = 1920;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -209,6 +210,7 @@ function mountPlayer(host, P, title, onClose, onFont) {
       <button class="sk-start">${SVG.play}<span>دەستپێکردن</span></button>
       <div class="sk-ready"><span>ڤیدیۆکە ئامادەیە</span><button class="go" data-a="save">پاشەکەوت</button><button class="go2" data-a="share">${icon('share')} ناردن</button></div>
       <button class="sk-close" aria-label="داخستن">${icon('close')}</button>
+      <button class="sk-simb" aria-label="ئەنیمەیشن">${simIcon}</button>
     </div>
     <div class="sk-fonts" hidden>${fontChips(P.font)}</div>
     <div class="sk-rp"><b class="sk-badge">● 00:00</b><button class="rpause" aria-label="وەستاندنی تۆمار"></button><button class="rstop" aria-label="کۆتایی تۆمار"></button><button class="rtb" aria-label="ئامرازەکان">${SVG.more}</button></div>
@@ -232,6 +234,7 @@ function mountPlayer(host, P, title, onClose, onFont) {
   host.appendChild(wrap);
   const q = (s) => $(s, wrap);
   const cv = q('.sk-cv'), ctx = cv.getContext('2d');
+  const sim = mountSim(wrap, { cv, VW, VH });
 
   let t = 0, playing = false, started = false, speed = 1, prevSpeed = 1;
   let view = { x: 0, y: -96, z: 1 }, follow = true, dirty = true, tool = 'hand', penColor = PEN_COLORS[1];
@@ -500,12 +503,13 @@ function mountPlayer(host, P, title, onClose, onFont) {
     drawSheet(view);
     const pen = fingerPen || (t > 0 && t < D ? penPos() : null);        // my own finger moves the same pen
     if (pen) { ctx.setTransform(view.z, 0, 0, view.z, -view.x * view.z, -view.y * view.z); drawPen(pen.x, pen.y); }
+    if (rec && sim.isOpen()) sim.paint(ctx);                              // the animation window goes into the video
   }
 
   // ---------- main loop
   let last = performance.now(), sbTimer = 0;
   const mmss = (x) => { const s = Math.max(0, Math.round(x)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
-  wrap._sk = { anims: () => pg.map((p, i) => (p.anims || []).map((a, k) => ({ r: a.r, t1: a.t1, G: G[i], on: !!anims.get(i + ':' + k)?.on, tm: anims.get(i + ':' + k)?.tm ?? null, kind: a.k }))), tapAt: (x, y) => tapAnim({ x, y }), off, D, TURN, G, TOT, SP, pauseMode: () => pauseMode, setPause: (m) => { pauseMode = m; }, holding: () => holding, zoom: (z) => { view.z = clamp(z, minZ(), 4); follow = false; cam = null; clampView(); dirty = true; return view.z; }, look: (y) => { follow = false; cam = null; view.y = y; clampView(); dirty = true; return view.y; }, pageH: () => pg.map((p) => p.h), phases: () => pg.map((p) => p.phase), pages: NP, view: () => ({ ...view }), speed: (v) => setSpeed(v), speedLabel: () => q('.spv').textContent, time: () => t, playing: () => playing, tap: () => tapToggle(), seek: (x) => jump(x), pen: () => penPos(), strokes: () => SB.map((a) => a.map((k) => k.pts.map((p) => ({ x: p.x, y: p.y })))), tool: () => tool, setTool: (k) => setTool(k) };   // for tests
+  wrap._sk = { sim, anims: () => pg.map((p, i) => (p.anims || []).map((a, k) => ({ r: a.r, t1: a.t1, G: G[i], on: !!anims.get(i + ':' + k)?.on, tm: anims.get(i + ':' + k)?.tm ?? null, kind: a.k }))), tapAt: (x, y) => tapAnim({ x, y }), off, D, TURN, G, TOT, SP, pauseMode: () => pauseMode, setPause: (m) => { pauseMode = m; }, holding: () => holding, zoom: (z) => { view.z = clamp(z, minZ(), 4); follow = false; cam = null; clampView(); dirty = true; return view.z; }, look: (y) => { follow = false; cam = null; view.y = y; clampView(); dirty = true; return view.y; }, pageH: () => pg.map((p) => p.h), phases: () => pg.map((p) => p.phase), pages: NP, view: () => ({ ...view }), speed: (v) => setSpeed(v), speedLabel: () => q('.spv').textContent, time: () => t, playing: () => playing, tap: () => tapToggle(), seek: (x) => jump(x), pen: () => penPos(), strokes: () => SB.map((a) => a.map((k) => k.pts.map((p) => ({ x: p.x, y: p.y })))), tool: () => tool, setTool: (k) => setTool(k) };   // for tests
   const seekEl = q('.seek'), tmA = q('.tm-a');
   let seeking = false;
   q('.tm-b').textContent = mmss(D);
@@ -720,7 +724,7 @@ function mountPlayer(host, P, title, onClose, onFont) {
   // The yellow circle starts a recording (from the beginning of the board); while recording it pauses / continues
   // the recording and the writing together, so the video carries on from the same place. The toolbar hides while
   // recording and only a small pill (time, pause, stop) stays.
-  let rec = null, blob = null, ext = 'mp4', saved = true, discardOk = false, recTime = 0, recSince = 0, wake = null, rpaused = false, resumePlay = false;
+  let rec = null, mix = null, blob = null, ext = 'mp4', saved = true, discardOk = false, recTime = 0, recSince = 0, wake = null, rpaused = false, resumePlay = false;
   const NO_MIC = 'مایک کار ناکات. ڕێگە بە مایک بدە لە ڕێکخستنەکانی Chrome، یان بە تۆمارکەری شاشەی مۆبایلەکە تۆماری بکە.';
   const fname = () => (title || 'shikar').replace(/[^\p{L}\p{N} ._-]+/gu, '').trim().replace(/\s+/g, '-').slice(0, 60) || 'shikar';
   function updateBadge() {
@@ -744,7 +748,8 @@ function mountPlayer(host, P, title, onClose, onFont) {
     catch { q('.rec').disabled = false; say(NO_MIC, 15000); return; }
     try {
       const stream = cv.captureStream(30);
-      mic.getAudioTracks().forEach((tr) => stream.addTrack(tr));
+      try { mix = sim.mixer(mic); stream.addTrack(mix.track); }       // the microphone + the animation's own sound in one track
+      catch { mix = null; mic.getAudioTracks().forEach((tr) => stream.addTrack(tr)); }
       const type = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.42E028,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4;codecs=avc1,opus', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m));
       const chunks = [];
       const r = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 6e6, audioBitsPerSecond: 128000 });
@@ -752,6 +757,7 @@ function mountPlayer(host, P, title, onClose, onFont) {
       r.onstop = () => {
         mic.getTracks().forEach((tr) => tr.stop());
         stream.getTracks().forEach((tr) => tr.stop());
+        mix?.close(); mix = null;
         wake?.release?.().catch(() => {}); wake = null;
         ext = (r.mimeType || type || '').includes('mp4') ? 'mp4' : 'webm';
         blob = new Blob(chunks, { type: 'video/' + ext });
@@ -768,6 +774,7 @@ function mountPlayer(host, P, title, onClose, onFont) {
       rec = r;
     } catch {
       mic.getTracks().forEach((tr) => tr.stop());
+      mix?.close(); mix = null;
       q('.rec').disabled = false;
       say('تۆمارکردن دەستی پێ نەکرد. بە تۆمارکەری شاشەی مۆبایلەکە تۆماری بکە.', 15000);
       return;
@@ -827,6 +834,6 @@ function mountPlayer(host, P, title, onClose, onFont) {
       if (blob && !saved) return confirmBox('ڤیدیۆی تۆمارکراو پاشەکەوت نەکراوە. دەتەوێت دایبخەیت و بیسڕیتەوە؟', { ok: 'بسڕەوە', danger: true });
       return true;
     },
-    destroy() { dead = true; wrap.remove(); cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener('fullscreenchange', onFs); wake?.release?.().catch(() => {}); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); },
+    destroy() { dead = true; sim.destroy(); mix?.close(); wrap.remove(); cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener('fullscreenchange', onFs); wake?.release?.().catch(() => {}); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); },
   };
 }
