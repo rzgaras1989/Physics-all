@@ -216,6 +216,131 @@ def omml(m, color=None, size=None, display=False):
     return parse_xml(wrapper)[0]
 
 
+# ------------------------------------------------------------------ Word styles
+# The book uses real Word styles, so the font, size, line / paragraph spacing, the look of a question or of an answer are changed in ONE place
+# (Home > Styles > right click a style > Modify) instead of paragraph by paragraph.  Colours of headings / boxes are per part and stay on the paragraph.
+S_HEAD = {1: 'Heading1', 2: 'Heading2', 3: 'Heading3'}
+S_QUEST, S_EQ, S_FIG, S_ALAB, S_ATXT = 'PAQuestion', 'PAEquation', 'PAFigure', 'PAAnswerLabel', 'PAAnswerText'
+# effective values: twips for spacing, half-points for size, line in 240ths (auto)
+SPEC = {
+    None:      dict(before=0, after=30, line=276, sz=BASE * 2, b=False, jc=None, keepNext=False, keepLines=False),
+    S_HEAD[1]: dict(before=140, after=60, line=276, sz=HEAD * 2, b=True, jc=None, keepNext=True, keepLines=True),
+    S_HEAD[2]: dict(before=100, after=60, line=276, sz=HEAD * 2, b=True, jc=None, keepNext=True, keepLines=True),
+    S_HEAD[3]: dict(before=100, after=60, line=276, sz=HEAD * 2, b=True, jc=None, keepNext=True, keepLines=True),
+    S_QUEST:   dict(before=0, after=30, line=276, sz=BASE * 2, b=False, jc=None, keepNext=False, keepLines=False),
+    S_EQ:      dict(before=40, after=40, line=276, sz=BASE * 2, b=False, jc='center', keepNext=False, keepLines=True),
+    S_FIG:     dict(before=80, after=80, line=276, sz=BASE * 2, b=False, jc='center', keepNext=False, keepLines=True),
+    S_ALAB:    dict(before=0, after=20, line=240, sz=19, b=True, jc=None, keepNext=True, keepLines=False),
+    S_ATXT:    dict(before=0, after=30, line=259, sz=BASE * 2, b=False, jc=None, keepNext=False, keepLines=False),
+}
+
+
+def _sty(sid, name, ppr='', rpr='', based='Normal', prio=None, custom=True, nxt='Normal'):
+    cs = ' w:customStyle="1"' if custom else ''
+    return parse_xml(
+        f'<w:style xmlns:w="{W_NS}" w:type="paragraph"{cs} w:styleId="{sid}"><w:name w:val="{name}"/>'
+        f'<w:basedOn w:val="{based}"/><w:next w:val="{nxt}"/>' + (f'<w:uiPriority w:val="{prio}"/>' if prio else '') + '<w:qFormat/>'
+        + (f'<w:pPr>{ppr}</w:pPr>' if ppr else '') + (f'<w:rPr>{rpr}</w:rPr>' if rpr else '') + '</w:style>')
+
+
+def setup_styles():
+    root = doc.styles.element
+    for rf in root.iter(qn('w:rFonts')):                        # fonts by name only (no theme fonts), so the Normal style decides
+        for a in list(rf.attrib):
+            if etree.QName(a).localname.lower().endswith('theme'): del rf.attrib[a]
+    for st_ in root.findall(qn('w:style')):
+        sid = st_.get(qn('w:styleId'))
+        rpr = st_.find(qn('w:rPr'))
+        if sid != 'Normal' and rpr is not None:
+            for rf in rpr.findall(qn('w:rFonts')): rpr.remove(rf)      # every style inherits the Normal font
+        if sid in ('Heading1', 'Heading2', 'Heading3', 'Heading1Char', 'Heading2Char', 'Heading3Char'): root.remove(st_)
+    bold = '<w:b/><w:bCs/>'
+    def p_(k):                                                          # pPr xml from a SPEC entry (only what differs from Normal is written)
+        v = SPEC[k]; x = ''
+        if v['keepNext']: x += '<w:keepNext/>'
+        if v['keepLines']: x += '<w:keepLines/>'
+        x += f'<w:spacing w:before="{v["before"]}" w:after="{v["after"]}" w:line="{v["line"]}" w:lineRule="auto"/>'
+        return x
+    new = []
+    for lv in (1, 2, 3):
+        k = S_HEAD[lv]
+        new.append(_sty(f'Heading{lv}', f'heading {lv}', p_(k) + f'<w:outlineLvl w:val="{lv - 1}"/>', bold + f'<w:sz w:val="{HEAD * 2}"/><w:szCs w:val="{HEAD * 2}"/>', custom=False, prio=9))
+    new.append(_sty(S_QUEST, 'پرسیار', p_(S_QUEST), prio=10))
+    new.append(_sty(S_EQ, 'هاوکێشە', p_(S_EQ) + '<w:jc w:val="center"/>', prio=11))
+    new.append(_sty(S_FIG, 'وێنە', p_(S_FIG) + '<w:jc w:val="center"/>', prio=12))
+    new.append(_sty(S_ALAB, 'ناونیشانی وەڵام', p_(S_ALAB), bold + '<w:sz w:val="19"/><w:szCs w:val="19"/>', prio=13))
+    new.append(_sty(S_ATXT, 'نووسینی وەڵام', p_(S_ATXT), prio=14))
+    for e in new: root.append(e)
+    # the Normal style must hold exactly the SPEC values
+    nm = root.find(f".//{qn('w:style')}[@{qn('w:styleId')}='Normal']")
+    for sp in nm.findall(qn('w:pPr') + '/' + qn('w:spacing')): sp.attrib.clear(); sp.set(qn('w:before'), '0'); sp.set(qn('w:after'), '30'); sp.set(qn('w:line'), '276'); sp.set(qn('w:lineRule'), 'auto')
+    rpr = nm.find(qn('w:rPr'))
+    for t_ in ('sz', 'szCs'):
+        for e in rpr.findall(qn('w:' + t_)): rpr.remove(e)
+    rpr.append(el('w:sz', val=BASE * 2)); rpr.append(el('w:szCs', val=BASE * 2))
+
+
+setup_styles()
+
+
+def use_style(p, sid):
+    ppr = p._p.get_or_add_pPr()
+    for e in ppr.findall(qn('w:pStyle')): ppr.remove(e)
+    ppr.insert(0, el('w:pStyle', val=sid))
+    return p
+
+
+def strip_fonts(root):
+    """header / footer: the font comes from the Normal style as well (sizes stay as they are)"""
+    W = lambda t: qn('w:' + t)
+    for r in root.iter(W('r')):
+        rpr = r.find(W('rPr'))
+        if rpr is None: continue
+        rf = rpr.find(W('rFonts'))
+        if rf is not None and all(rf.get(W(a)) in (None, FONT) for a in ('ascii', 'hAnsi', 'cs', 'eastAsia')): rpr.remove(rf)
+        if not len(rpr): r.remove(rpr)
+
+
+def clean_direct(body):
+    """drops direct formatting that only repeats what the paragraph's style already says, so changing a style really changes the whole book"""
+    W = lambda t: qn('w:' + t)
+    for p in body.iter(W('p')):
+        ppr = p.find(W('pPr'))
+        ps = ppr.find(W('pStyle')) if ppr is not None else None
+        sid = ps.get(W('val')) if ps is not None else None
+        sp_ = SPEC.get(sid, SPEC[None])
+        if ppr is not None:
+            b_ = ppr.find(W('bidi'))
+            if b_ is not None: ppr.remove(b_)                    # every style is right-to-left (Normal)
+            for t_, key in (('keepNext', 'keepNext'), ('keepLines', 'keepLines')):
+                e = ppr.find(W(t_))
+                if e is not None and sp_[key]: ppr.remove(e)
+            sp = ppr.find(W('spacing'))
+            if sp is not None:
+                for a, key in (('before', 'before'), ('after', 'after')):
+                    if sp.get(W(a)) is not None and sp.get(W(a)) == str(sp_[key]): del sp.attrib[W(a)]
+                if sp.get(W('line')) is not None and sp.get(W('lineRule')) in (None, 'auto') and sp.get(W('line')) == str(sp_['line']):
+                    del sp.attrib[W('line')]
+                    if sp.get(W('lineRule')) is not None: del sp.attrib[W('lineRule')]
+                if not sp.attrib: ppr.remove(sp)
+            jc = ppr.find(W('jc'))
+            if jc is not None and jc.get(W('val')) == sp_['jc']: ppr.remove(jc)
+        for r in list(p.iter(W('r'))):
+            if etree.QName(r.getparent()).namespace == M_NS: continue
+            rpr = r.find(W('rPr'))
+            if rpr is None: continue
+            rf = rpr.find(W('rFonts'))
+            if rf is not None and all(rf.get(W(a)) in (None, FONT) for a in ('ascii', 'hAnsi', 'cs', 'eastAsia')): rpr.remove(rf)
+            for t_ in ('sz', 'szCs'):
+                e = rpr.find(W(t_))
+                if e is not None and e.get(W('val')) == str(sp_['sz']): rpr.remove(e)
+            if sp_['b']:
+                for t_ in ('b', 'bCs'):
+                    e = rpr.find(W(t_))
+                    if e is not None and e.get(W('val')) in (None, '1', 'true'): rpr.remove(e)
+            if not len(rpr): r.remove(rpr)
+
+
 # ------------------------------------------------------------------ block rendering
 class Ctx:
     def __init__(self, sec, th, width_cm):
@@ -324,6 +449,7 @@ def frag(h):
 def do_p(b, cont, ctx, **kw):
     if len(re.sub(r'<[^>]+>', '', b.get('h') or '')) <= 600: kw.setdefault('keep_lines', True)      # a short paragraph is never cut between two pages
     p = new_par(cont, ctx, align={'c': 'c', 'j': 'j'}.get(b.get('a')), **kw)
+    if STRONG.match(btext(b)): use_style(p, S_QUEST)
     st = {'color': ctx.ink, 'bold': ctx.bold, 'size': ctx.size}
     inline(p, frag(b['h']), st, ctx)
     return p
@@ -331,6 +457,7 @@ def do_p(b, cont, ctx, **kw):
 
 def do_eq(b, cont, ctx):
     p = new_par(cont, ctx, align='c', before=2, after=2, keep_lines=True)
+    use_style(p, S_EQ)
     m = frag(b['h'])
     if len(m) == 1 and m[0].tag == 'math': m = m[0]
     else:
@@ -364,6 +491,7 @@ def do_h(b, cont, ctx):
     lv = b.get('lv', 1)
     th = ctx.th
     p = new_par(cont, ctx, align='c' if b.get('a') == 'c' else None, keep_next=True, keep_lines=True, before=7 if lv == 1 else 5, after=3)
+    use_style(p, S_HEAD[min(max(lv, 1), 3)])
     ppr = p._p.get_or_add_pPr()
     if lv == 1:                                        # light tinted bar: accent frame, gold end
         shade(ppr, th[2])
@@ -517,11 +645,17 @@ def do_sol(b, cont, ctx):
     mark_fresh(bc)
     lp = new_par(bc, None, keep_next=True, after=1, before=0)
     lp.paragraph_format.line_spacing = 1.0
+    use_style(lp, S_ALAB)
     add_run(lp, '\u00a0' + (b.get('label') or ('وەڵام' if ans else 'شیکار')) + '\u00a0', color='FFFFFF', bold=True, size=9.5, shd=col)
     sub = copy.copy(ctx); sub.width_cm = ctx.width_cm - 0.5
     render(b['kids'], bc, sub)
     fill_cell_end(bc)
     for p in bc.paragraphs[1:]:                          # tighter lines inside the box (the PDF box is compact)
+        ps_ = p._p.pPr.find(qn('w:pStyle')) if p._p.pPr is not None else None
+        sid_ = ps_.get(qn('w:val')) if ps_ is not None else None
+        if sid_ in (None, S_QUEST):
+            use_style(p, S_ATXT)                             # text inside an answer box: its own style (tight lines)
+            continue
         if p.paragraph_format.line_spacing is None or p.paragraph_format.line_spacing > 1.1: p.paragraph_format.line_spacing = 1.08
         if p.paragraph_format.space_after is None or p.paragraph_format.space_after > Pt(2): p.paragraph_format.space_after = Pt(1.5)
     spacer(cont)
@@ -590,6 +724,7 @@ def do_pic(bid, cont, ctx, align='c', maxw=None):
     f = optimise(bid)
     wcm, hcm = d
     p = new_par(cont, ctx, align='c', before=4, after=4, keep_lines=True)
+    use_style(p, S_FIG)
     r = p.add_run()
     r.add_picture(f, width=Cm(wcm))
 
@@ -1001,7 +1136,7 @@ def embed_font(path):
         elif n == 'word/settings.xml':
             t = b.decode('utf8')
             if '<w:embedTrueTypeFonts' not in t:
-                t = re.sub(r'(<w:zoom[^>]*/>)', r'\1<w:embedTrueTypeFonts/>', t, 1)
+                t = re.sub(r'(<w:zoom[^>]*/>)', r'\1<w:embedTrueTypeFonts/>', t, count=1)
             b = t.encode('utf8')
         out_items.append((n, b))
     out_items.append(('word/fonts/font1.odttf', bytes(data)))
@@ -1049,10 +1184,12 @@ def main():
         ctx.is_first = RFROM == 0; ctx.first_block = blocks[0]
         render(blocks, doc, ctx, flow=True)
         print(sid, 'blocks', len(blocks))
+    clean_direct(doc.element.body)
     sort_children(doc.element)
     sort_children(doc.styles.element)
     for sct in doc.sections:
         for part in (sct.header, sct.footer):
+            strip_fonts(part._element)
             sort_children(part._element)
     cp = doc.core_properties
     cp.title = f'فیزیا - {GNAME[grade]}'; cp.author = 'م. ڕزگار سعید'; cp.language = 'ckb'
