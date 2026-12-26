@@ -9,7 +9,7 @@ JSON payloads are gzip-compressed before encryption.
 import base64, glob, gzip, hashlib, json, os, re, sys
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import patches, solwrap
+import patches, solwrap, prep
 
 out_dir, app_dir = sys.argv[1], sys.argv[2]
 key = base64.b64decode(os.environ['PA_KEY'])
@@ -37,10 +37,16 @@ for f in glob.glob(f'{app_dir}/c/*.bin') + glob.glob(f'{app_dir}/m/*.bin'):
 used = set()
 sections = []
 digest = hashlib.sha256()
-files = sorted(glob.glob(f'{out_dir}/s*.json'), key=lambda p: int(re.findall(r'\d+', os.path.basename(p))[0]))
-for i, p in enumerate(files, 1):
+files = sorted(glob.glob(f'{out_dir}/s*.json') + glob.glob(f'{out_dir}/k*.json'), key=lambda p: (os.path.basename(p)[0] == 'k', int(re.findall(r'\d+', os.path.basename(p))[0])))
+ordn = {}
+for p in files:
     sid = os.path.basename(p)[:-5]
-    d = json.load(open(p))
+    ordn[sid] = 1 + sum(1 for q in ordn if q[0] == sid[0])
+for p in files:
+    sid = os.path.basename(p)[:-5]
+    i = ordn[sid]
+    grade = 11 if sid.startswith('k') else 10
+    d = prep.load(p)
     d['blocks'], replaced = patches.apply(d['blocks'])
     if replaced: print('  patched', sid, ' '.join(replaced))
     d['blocks'], nsol = solwrap.apply(sid, d['blocks'])
@@ -60,7 +66,7 @@ for i, p in enumerate(files, 1):
     num = str(ORD.get(kick.replace('بەشی', '').strip(), i))
     lessons = [txt(t['tx']) for t in d['toc'] if t['lv'] == 1]
     lessons = [re.sub(r'\(\s*(\d+)\s*-\s*(\d+)\s*\)', r'(\1-\2)', l) for l in lessons]
-    sections.append({'id': sid, 'grade': 10, 'num': num, 'kicker': kick, 'title': title or kick, 'lessons': lessons,
+    sections.append({'id': sid, 'grade': grade, 'num': num, 'kicker': kick, 'title': title or kick, 'lessons': lessons,
                      'ord': i, 'blocks': len(d['blocks']), 'imgs': len(d.get('media', []))})
     blob = enc(gz({'blocks': d['blocks'], 'toc': d['toc']}))
     open(f'{app_dir}/c/{sid}.bin', 'wb').write(blob)
