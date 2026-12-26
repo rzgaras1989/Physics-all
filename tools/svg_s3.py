@@ -146,35 +146,68 @@ def fig_barometer():
 
 
 # ------------------------------------------------------------------ s3-11  a pipe whose section changes (A1, A2, v1, v2)
+def _tube(c0, c1, c2, c3, w0, w1, n=64):
+    """both walls of a pipe whose centre line is a cubic and whose width grows smoothly from w0 to w1
+    (horizontal tangents at both ends, so it continues the straight pieces without a kink)"""
+    top, bot = [], []
+    for i in range(n + 1):
+        t = i / n
+        u = 1 - t
+        x = u**3 * c0[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t**3 * c3[0]
+        y = u**3 * c0[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t**3 * c3[1]
+        dx = 3 * u * u * (c1[0] - c0[0]) + 6 * u * t * (c2[0] - c1[0]) + 3 * t * t * (c3[0] - c2[0])
+        dy = 3 * u * u * (c1[1] - c0[1]) + 6 * u * t * (c2[1] - c1[1]) + 3 * t * t * (c3[1] - c2[1])
+        L = math.hypot(dx, dy) or 1
+        nx, ny = dy / L, -dx / L                      # unit normal, pointing up on screen
+        sm = t * t * (3 - 2 * t)
+        w = (w0 + (w1 - w0) * sm) / 2
+        top.append((x + nx * w, y + ny * w))
+        bot.append((x - nx * w, y - ny * w))
+    return top, bot
+
+
 def fig_pipe_dx():
-    W, H = 600, 430
+    W, H = 600, 456
+    d = 16                                            # everything is moved down a little so the top label is not cut
     b = []
     GR = '#1c7a5a'
-    # the pipe: thin at the bottom left, wide at the top right
-    top = 'M 120,296 L 190,296 C 300,296 300,74 400,74 L 480,74'
-    bot = 'M 120,356 L 190,356 C 270,356 290,196 390,196 L 480,196'
-    b.append(f'<path d="{top} L 480,196 L 390,196 C 290,196 270,356 190,356 L 120,356 Z" fill="{WATER_L}" stroke="none"/>')
-    b.append(path(top, 4, GR))
-    b.append(path(bot, 4, GR))
-    # slugs of fluid, length dx
-    b.append(f'<rect x="120" y="296" width="96" height="60" fill="#e4dcf6" stroke="none"/>')
-    b.append(f'<rect x="388" y="74" width="92" height="122" fill="#e4dcf6" stroke="none"/>')
-    b.append(path('M 120,296 L 216,296', 4, GR)); b.append(path('M 120,356 L 216,356', 4, GR))
-    b.append(path('M 388,74 L 480,74', 4, GR)); b.append(path('M 390,196 L 480,196', 4, GR))
-    b.append(ell(120, 326, 13, 30, '#cfc6ea', '#333', 2.2))
-    b.append(ell(480, 135, 17, 61, '#cfc6ea', '#333', 2.2))
+    xa, xb, xc, xd = 120, 220, 410, 480               # left rim | end of left slug | start of right slug | right rim
+    ya, hA = 326 + d, 60                              # centre line and height (diameter) of the thin end
+    yb, hB = 135 + d, 122                             # centre line and height of the wide end
+    top, bot = _tube((xb, ya), (315, ya), (315, yb), (xc, yb), hA, hB)
+    P = lambda pts: ' '.join(f'L {a:.1f},{c:.1f}' for a, c in pts[1:])
+    t_d = f'M {xa},{ya - hA/2} L {xb},{ya - hA/2} {P(top)} L {xd},{yb - hB/2}'
+    b_d = f'M {xa},{ya + hA/2} L {xb},{ya + hA/2} {P(bot)} L {xd},{yb + hB/2}'
+    # the water inside: one closed shape bounded by the two walls (so it can never stick out of them)
+    b.append(f'<path d="{t_d} L {xd},{yb + hB/2} {" ".join(f"L {a:.1f},{c:.1f}" for a, c in reversed(bot[:-1]))} L {xb},{ya + hA/2} L {xa},{ya + hA/2} Z" fill="{WATER_L}" stroke="none"/>')
+    # the two slugs of fluid, each closed by the same half-ellipse (so they look like pieces of the same pipe)
+    rxA, ryA = 12, hA / 2
+    rxB, ryB = 24, hB / 2
+    b.append(f'<path d="M {xa},{ya - ryA} L {xb},{ya - ryA} A {rxA},{ryA} 0 0 1 {xb},{ya + ryA} L {xa},{ya + ryA} Z" fill="#e4dcf6" stroke="{GR}" stroke-width="1.6"/>')
+    b.append(f'<path d="M {xd},{yb - ryB} L {xc},{yb - ryB} A {rxB},{ryB} 0 0 0 {xc},{yb + ryB} L {xd},{yb + ryB} Z" fill="#e4dcf6" stroke="{GR}" stroke-width="1.6"/>')
+    # the walls: one unbroken line each
+    b.append(path(t_d, 4, GR))
+    b.append(path(b_d, 4, GR))
+    # the open ends (rims), drawn in the same colour as the wall
+    b.append(ell(xa, ya, rxA, ryA, '#cfc6ea', GR, 3))
+    b.append(ell(xd, yb, rxB, ryB, '#cfc6ea', GR, 3))
     # speeds
-    b.append(arrow(110, 262, 250, 262, 4, 17, RED))
-    b.append(arrow(370, 36, 510, 36, 4, 17, RED))
-    b.append(mtx(176, 244, f'<tspan font-style="italic">v</tspan><tspan font-size="18" dy="6">1</tspan>', 32))
-    b.append(mtx(440, 24, f'<tspan font-style="italic">v</tspan><tspan font-size="18" dy="6">2</tspan>', 32))
-    # areas and lengths
-    b.append(mtx(70, 342, f'<tspan font-style="italic">A</tspan><tspan font-size="18" dy="6">1</tspan>', 32))
-    b.append(mtx(556, 150, f'<tspan font-style="italic">A</tspan><tspan font-size="18" dy="6">2</tspan>', 32))
-    b.append(ln(120, 380, 216, 380, 1.8)); b.append(ln(120, 370, 120, 392, 1.8)); b.append(ln(216, 370, 216, 392, 1.8))
-    b.append(mtx(168, 418, f'Δ<tspan font-style="italic">x</tspan><tspan font-size="18" dy="6">1</tspan>', 30))
-    b.append(ln(388, 224, 480, 224, 1.8)); b.append(ln(388, 214, 388, 236, 1.8)); b.append(ln(480, 214, 480, 236, 1.8))
-    b.append(mtx(434, 262, f'Δ<tspan font-style="italic">x</tspan><tspan font-size="18" dy="6">2</tspan>', 30))
+    ya1 = ya - hA / 2 - 38
+    yb1 = yb - hB / 2 - 38
+    b.append(arrow(xa - 10, ya1, xb + 6, ya1, 4, 17, RED))
+    b.append(arrow(xc - 50, yb1, xd + 36, yb1, 4, 17, RED))
+    b.append(mtx((xa + xb) / 2 - 2, ya1 - 18, '<tspan font-style="italic">v</tspan><tspan font-size="18" dy="6">1</tspan>', 32))
+    b.append(mtx((xc + xd) / 2 + 2, yb1 - 18, '<tspan font-style="italic">v</tspan><tspan font-size="18" dy="6">2</tspan>', 32))
+    # areas
+    b.append(mtx(xa - 52, ya + 12, '<tspan font-style="italic">A</tspan><tspan font-size="18" dy="6">1</tspan>', 32))
+    b.append(mtx(xd + 62, yb + 12, '<tspan font-style="italic">A</tspan><tspan font-size="18" dy="6">2</tspan>', 32))
+    # lengths of the two slugs
+    yd1 = ya + hA / 2 + 32
+    b.append(ln(xa, yd1, xb, yd1, 1.8)); b.append(ln(xa, yd1 - 10, xa, yd1 + 10, 1.8)); b.append(ln(xb, yd1 - 10, xb, yd1 + 10, 1.8))
+    b.append(mtx((xa + xb) / 2, yd1 + 38, 'Δ<tspan font-style="italic">x</tspan><tspan font-size="18" dy="6">1</tspan>', 30))
+    yd2 = yb + hB / 2 + 32
+    b.append(ln(xc, yd2, xd, yd2, 1.8)); b.append(ln(xc, yd2 - 10, xc, yd2 + 10, 1.8)); b.append(ln(xd, yd2 - 10, xd, yd2 + 10, 1.8))
+    b.append(mtx((xc + xd) / 2, yd2 + 38, 'Δ<tspan font-style="italic">x</tspan><tspan font-size="18" dy="6">2</tspan>', 30))
     return svg(W, H, ''.join(b), 'شلگاز لە بۆرییەک کە ڕووبەری برگەکەی دەگۆڕێت', ''), 440
 
 

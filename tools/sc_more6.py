@@ -219,11 +219,11 @@ def two_mirror_angle_fig(W=540, H=470):
     S.ln(P[0], P[1], P[0], P[1] - 150, 'ink', 2.4, d=[8, 6], step=1, a=.02, b=.3)
     S.ray([S_, P], 1, RED, 4.2, e=True, a=.02, b=.8)
     S.arc(P[0], P[1], 70, -125, -90, 'ink', 2.6, step=1, a=.5, b=.9)
-    S.tx(P[0] - 52, P[1] - 96, '35°', 26, f='n', step=1, a=.5, b=.9)
+    S.tx(P[0] - 34, P[1] - 106, '35°', 26, f='n', step=1, a=.5, b=.9)
     # step 2: reflection at A, towards B
     S.ray([P, Q], 2, '#168a4a', 4.4, e=True, a=.02, b=.8)
     S.arc(P[0], P[1], 70, -90, -55, 'ink', 2.6, step=2, a=.5, b=.9)
-    S.tx(P[0] + 44, P[1] - 100, '35°', 26, f='n', step=2, a=.5, b=.9)
+    S.tx(P[0] + 36, P[1] - 106, '35°', 26, f='n', step=2, a=.5, b=.9)
     # step 3: normal of B and the last ray
     S.ln(Q[0], Q[1], Q[0] - 150, Q[1], 'ink', 2.4, d=[8, 6], step=3, a=.02, b=.3)
     S.ray([Q, E_], 3, '#168a4a', 4.4, e=True, a=.02, b=.8)

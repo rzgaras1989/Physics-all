@@ -10,6 +10,7 @@ for p in sorted(glob.glob(f'{src}/s*.json') + glob.glob(f'{src}/k*.json')):
     outname = ('g11_' + sid) if sid.startswith('k') else sid
     d = prep.load(p)
     d['blocks'], _ = patches.apply(d['blocks'])
+    import motion; d['blocks'] = motion.apply(d['blocks'])
     d['blocks'], _ = solwrap.apply(sid, d['blocks'])
     json.dump({'blocks': d['blocks'], 'toc': d['toc']}, open(f'{dst}/{outname}.json', 'w'), ensure_ascii=False)
     print(sid, len(d['blocks']))

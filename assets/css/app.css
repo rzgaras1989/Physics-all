@@ -450,6 +450,15 @@ math .mb{font-weight:bold}
 .b-anim .anim-cv{width:100%;height:auto;display:block;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .b-anim .anim-hint{display:block;margin:4px auto 6px;width:max-content;max-width:90%;font-weight:600;font-size:12px;line-height:1;color:var(--accent);padding:5px 12px;border-radius:99px;background:color-mix(in srgb,var(--accent) 12%,transparent);pointer-events:none}
 .b-anim.ran .anim-hint{display:none}
+.b-anim .anim-bar{display:flex;gap:8px;justify-content:center;margin:6px 0 2px;direction:rtl}
+.b-anim .ab{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 14px 0 12px;border-radius:99px;border:1.5px solid color-mix(in srgb,var(--accent) 45%,transparent);background:color-mix(in srgb,var(--accent) 12%,var(--paper));color:var(--accent);font:700 13px/1 inherit;font-family:inherit;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.b-anim .ab:active{transform:scale(.96)}
+.b-anim .ab.is-on{background:var(--accent);color:#fff}
+.b-anim .ab-ic{width:0;height:0;border-style:solid;border-width:7px 0 7px 11px;border-color:transparent transparent transparent currentColor;display:inline-block;transform:scaleX(-1)}
+.b-anim .ab.is-on .ab-ic{width:11px;height:14px;border:0;border-inline:4px solid currentColor;transform:none;box-sizing:border-box}
+.b-anim .ab-ic2{width:14px;height:14px;border:2.4px solid currentColor;border-top-color:transparent;border-radius:50%;transform:none;position:relative;box-sizing:border-box}
+.b-anim .ab-ic2:after{content:"";position:absolute;top:-4px;inset-inline-end:-3px;border-style:solid;border-width:0 4px 6px 4px;border-color:transparent transparent currentColor transparent;transform:rotate(60deg)}
+.vchip,.anim-bar{}
 .vchip{position:absolute;top:2px;inset-inline-start:2px;z-index:2;font-weight:600;font-size:11px;line-height:1;padding:4px 8px;border-radius:99px;background:color-mix(in srgb,var(--accent) 14%,var(--paper2));color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);pointer-events:none}
 .b-img.vold .vchip{background:var(--paper2);color:var(--muted,#667);border-color:var(--line)}
 .svg-zoom .vchip{display:none}
@@ -615,6 +624,7 @@ pre.out{background:var(--paper2);border-radius:12px;padding:10px;direction:ltr;t
 .svg-zoom .b-svg{cursor:default;max-width:none!important;border:0;background:transparent}
 .dg{font-family:var(--kfont)}
 .dg .tx{fill:var(--ink)}
+.dg text.tx:not(.wt){paint-order:stroke fill;stroke:var(--paper2);stroke-width:3.2px;stroke-linejoin:round}
 .dg .mt{font-family:var(--mfont)}
 .dg .kt{font-family:var(--kfont)}
 .dg .lt2{font-family:var(--ui)}

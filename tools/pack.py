@@ -48,6 +48,7 @@ for p in files:
     grade = 11 if sid.startswith('k') else 10
     d = prep.load(p)
     d['blocks'], replaced = patches.apply(d['blocks'])
+    import motion; d['blocks'] = motion.apply(d['blocks'])
     if replaced: print('  patched', sid, ' '.join(replaced))
     d['blocks'], nsol = solwrap.apply(sid, d['blocks'])
     if nsol: print('  solutions hidden', sid, nsol)

@@ -574,7 +574,7 @@ export function drawAnim(kind, g, X, Y, w, h, tm, o = {}) {
   g.save();
   g.translate(X + (w - A.W * s) / 2, Y + (h - A.H * s) / 2);
   g.scale(s, s);
-  A.draw(g, { ink: o.ink || '#1c1e2c', paper: o.paper }, tm);
+  A.draw(g, { ink: o.ink || '#1c1e2c', paper: o.paper, live: o.live }, tm);
   g.restore();
 }
 
@@ -588,7 +588,7 @@ export function mountAnim(el, b, ctx) {
   const cv = document.createElement('canvas');
   cv.width = A.W * S; cv.height = A.H * S;
   const g = cv.getContext('2d');
-  const paint = (tm, ink) => { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.setTransform(S, 0, 0, S, 0, 0); drawAnim(b.k, g, 0, 0, A.W, A.H, tm, { ink, paper: ctx.still ? '#fff' : (getComputedStyle(cv).getPropertyValue('--paper2').trim() || undefined) }); };
+  const paint = (tm, ink) => { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.setTransform(S, 0, 0, S, 0, 0); drawAnim(b.k, g, 0, 0, A.W, A.H, tm, { ink, live: !ctx.still && ran, paper: ctx.still ? '#fff' : (getComputedStyle(cv).getPropertyValue('--paper2').trim() || undefined) }); };
   if (ctx.still) {                                         // the board: a still picture, its pixels are inked by the pen
     paint(A.rest || 0, '#1c1e2c');
     const im = document.createElement('img');
@@ -603,30 +603,42 @@ export function mountAnim(el, b, ctx) {
   cv.setAttribute('role', 'img');
   cv.setAttribute('aria-label', b.alt || 'ئەنیمەیشن');
   el.appendChild(cv);
-  if (!b.fx) {                                             // a figure that never moves (b.fx) has no hint
-    const hint = document.createElement('span');
-    hint.className = 'anim-hint';
-    hint.textContent = 'دەست لێبدە بۆ جووڵاندن';
-    el.appendChild(hint);
+  let bar = null, bPlay = null;
+  if (!b.fx) {                                             // a figure that never moves (b.fx) has no controls
+    bar = document.createElement('div');
+    bar.className = 'anim-bar';
+    bar.innerHTML = '<button type="button" class="ab ab-play"><i class="ab-ic"></i><span class="ab-tx"></span></button><button type="button" class="ab ab-rep" aria-label="دووبارە"><i class="ab-ic ab-ic2"></i><span>دووبارە</span></button>';
+    bPlay = bar.querySelector('.ab-play');
+    el.appendChild(bar);
   }
   if (b.cap) { const fc = document.createElement('figcaption'); fc.innerHTML = b.cap; el.appendChild(fc); }
   const ink = () => getComputedStyle(cv).getPropertyValue('--ink').trim() || getComputedStyle(cv).color || '#1c1e2c';
+  // a figure with an end (rest > 0: the picture is finished at `rest`) holds its last picture a moment and then starts again by itself
+  const loopT = A.rest > 0 ? A.rest + 2.4 : 0;
   let tm = A.rest || 0, on = false, raf = 0, last = 0, ran = false;
+  const sync = () => {
+    el.classList.toggle('on', on);
+    if (bPlay) { bPlay.classList.toggle('is-on', on); bPlay.querySelector('.ab-tx').textContent = on ? 'وەستان' : ran ? 'بەردەوامبە' : 'جووڵاندن'; }
+  };
   const frame = (now) => {
     raf = 0;
-    if (!on || !cv.isConnected) { on = false; el.classList.remove('on'); return; }
+    if (!on || !cv.isConnected) { on = false; sync(); return; }
     tm += Math.min(.1, (now - last) / 1000); last = now;
+    if (loopT && tm > loopT) tm -= loopT;
     paint(tm, ink());
     raf = requestAnimationFrame(frame);
   };
+  const run = () => { on = true; el.classList.add('ran'); last = performance.now(); sync(); if (!raf) raf = requestAnimationFrame(frame); };
   const toggle = () => {
-    on = !on;
-    el.classList.toggle('on', on);
-    el.classList.add('ran');
-    if (on) { if (!ran) { ran = true; tm = 0; } last = performance.now(); if (!raf) raf = requestAnimationFrame(frame); }
+    if (on) { on = false; sync(); return; }
+    if (!ran) { ran = true; tm = 0; }
+    run();
   };
+  const replay = () => { ran = true; tm = 0; paint(0, ink()); run(); };       // from the very beginning, whether it runs, rests or is paused
   if (!b.fx) cv.addEventListener('click', toggle);
-  el._anim = { toggle, isOn: () => on, time: () => tm };      // for tests
+  if (bPlay) { bPlay.addEventListener('click', toggle); bar.querySelector('.ab-rep').addEventListener('click', replay); }
+  el._anim = { toggle, replay, isOn: () => on, time: () => tm };      // for tests
+  sync();
   paint(tm, ink());
   animFontsReady().then(() => { if (!on) paint(tm, ink()); });
 }
