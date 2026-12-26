@@ -158,12 +158,16 @@ TPL = '''<!doctype html><html lang="ckb" dir="rtl"><head><meta charset="utf-8"><
 .dm{position:absolute;top:50%;width:1.7mm;height:1.7mm;background:var(--gold);transform:translateY(-50%) rotate(45deg)}
 </style></head><body>@@PAGES@@</body></html>'''
 
-def page_html(no, mid, pp=None):
+def page_html(no, mid, pp=None, numbered=True, blank=False):
+    """numbered=False: no page number (contents page); blank=True: an empty filler page (frame only) that keeps the next part on an odd page"""
     tl, tr = margins(no)
     pv = f';--a:{pp["a"]};--b:{pp["b"]};--soft:{pp["soft"]};--soft2:{pp["soft2"]};--ink:{pp["ink"]}' if pp else ''
+    if blank:
+        return f'<div class="pg" style="--tl:{tl}mm;--tr:{tr}mm{pv}"><div class="f1"></div><div class="f2"></div></div>'
+    num = f'<span class="num">{no}</span>' if numbered else ''
     return (f'<div class="pg" style="--tl:{tl}mm;--tr:{tr}mm{pv}"><div class="f1"></div><div class="f2"></div>'
             f'<div class="hd"><span class="t">فیزیا : {GN}</span><span class="sp"></span>{mid}<span class="sp"></span><span class="r">ئامادەکردنی م. ڕزگار سعید</span></div>'
-            f'<div class="ft">{FT}<span class="num">{no}</span></div></div>')
+            f'<div class="ft">{FT}{num}</div></div>')
 
 def fill(t, **kw):
     t = t.replace('@@BASE@@', BASECSS).replace('@@VARS@@', VARS)
@@ -208,17 +212,23 @@ async def main():
             parts.append((sid, f, n))
             print(sid, n, 'pages', errs[:3])
         whole = not NOCOVER
-        first_no = 3 if whole else 1                          # page 1 = cover, page 2 = contents
+        first_no = 1                                          # the cover and the contents carry no number: the first part is page 1
         # ---- page numbers of the parts and the lessons (for the contents page)
         starts, rows = {}, []
         no = first_no
+        plan = []                                             # physical order after the contents page: ('blank', number, part before) | ('part', sid, k, number)
         for sid, f, n in parts:
+            if whole and plan and no % 2 == 0:                # every new part starts on an ODD page (spiral binding / double-sided print): an empty page fills the gap
+                plan.append(('blank', no, prev)); no += 1
             starts[sid] = no
+            prev = sid
+            for k in range(n): plan.append(('part', sid, k, no + k))
             les = lessons_of(sid)
             mp = marker_pages(f, len(les)) if whole else {}
             kick, sub = kick_of(sid)
             rows.append((sid, kick, sub, no, [(num, title, no + mp.get(i, 0)) for i, (num, title) in enumerate(les)]))
             no += n
+        print('part starts', {k: v for k, v in starts.items()}, 'blank pages', sum(1 for it in plan if it[0] == 'blank'))
         pages_cover = []
         if whole:
             lines = []
@@ -237,13 +247,14 @@ async def main():
             os.system(f'pdftoppm -r 150 -png -singlefile "{HERE}/out/_cover_{TAG}.pdf" "{HERE}/out/cover_{grade}"')   # the same cover as an image for the Word book
         pages = []
         if whole:
-            pages.append(page_html(2, '<span class="m">پێڕست</span>'))
-        no = first_no
+            pages.append(page_html(2, '<span class="m">پێڕست</span>', numbered=False))
+        mids = {}
         for sid, f, n in parts:
             kick, sub = kick_of(sid)
-            mid = f'<span class="bd">{html.escape(kick)}</span><span class="m">{html.escape(sub)}</span>'
-            for _ in range(n):
-                pages.append(page_html(no, mid, partpal.part(grade, sid))); no += 1
+            mids[sid] = f'<span class="bd">{html.escape(kick)}</span><span class="m">{html.escape(sub)}</span>'
+        for it in plan:
+            if it[0] == 'blank': pages.append(page_html(it[1], '', partpal.part(grade, it[2]), blank=True))
+            else: pages.append(page_html(it[3], mids[it[1]], partpal.part(grade, it[1])))
         open(f'{HERE}/tmp/tpl_{TAG}.html', 'w').write(fill(TPL, PAGES=''.join(pages)))
         await render_pdf(br, f'tpl_{TAG}.html', f'{HERE}/out/_tpl_{TAG}.pdf', 800)
         await br.close()
@@ -253,13 +264,12 @@ async def main():
     if whole:
         for cp in PdfReader(f'{HERE}/out/_cover_{TAG}.pdf').pages: w.add_page(cp)
         tp = T.pages[0]; tp.merge_transformed_page(PdfReader(f'{HERE}/out/_toc_{TAG}.pdf').pages[0], slide(2)); w.add_page(tp); ti = 1
-    for sid, f, n in parts:
-        C = PdfReader(f)
-        for k in range(n):
-            tpl = T.pages[ti]
-            tpl.merge_transformed_page(C.pages[k], slide(first_no + ti - (1 if whole else 0)))
-            w.add_page(tpl)
-            ti += 1
+    readers = {sid: PdfReader(f) for sid, f, n in parts}
+    for it in plan:
+        tpl = T.pages[ti]
+        if it[0] == 'part': tpl.merge_transformed_page(readers[it[1]].pages[it[2]], slide(it[3]))
+        w.add_page(tpl)
+        ti += 1
     w.compress_identical_objects(remove_identicals=True, remove_orphans=True)
     w.write(out + '.tmp')
     os.system(f'qpdf --object-streams=generate --compress-streams=y --recompress-flate --compression-level=9 "{out}.tmp" "{out}" && rm -f "{out}.tmp"')

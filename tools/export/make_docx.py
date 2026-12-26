@@ -643,7 +643,7 @@ def field(p, instr, **kw):
     run_with(el('w:fldChar', fldCharType='end'))
 
 
-def furniture(sec, sid, th, kick, sub='', title=None):
+def furniture(sec, sid, th, kick, sub='', title=None, numbered=True):
     """the same header / footer / frame on both grades (only the colours differ)"""
     sec.header.is_linked_to_previous = False
     sec.footer.is_linked_to_previous = False
@@ -668,8 +668,9 @@ def furniture(sec, sid, th, kick, sub='', title=None):
     pb = el('w:pBdr'); pb.append(el('w:top', val='single', sz=10, space=2, color=th[1])); fpr.append(pb)
     fp.alignment = WD_ALIGN_PARAGRAPH.CENTER
     fp.paragraph_format.space_before = Pt(0)
-    field(fp, 'PAGE', color=th[0], sz=24)
-    add_run(fp, '   ◆   ', color=GOLD, bold=True, size=BASE - 4)
+    if numbered:                                       # the contents page carries no number
+        field(fp, 'PAGE', color=th[0], sz=24)
+        add_run(fp, '   ◆   ', color=GOLD, bold=True, size=BASE - 4)
     add_run(fp, FT, color=th[0], bold=True, size=BASE - 2)
     set_borders(sec, th[1])
 
@@ -821,7 +822,7 @@ def main():
         p.paragraph_format.space_after = Pt(0); p.paragraph_format.line_spacing = 1.0
         p.add_run().add_picture(cov, width=Mm(209.5), height=Mm(296))
         sec = doc.add_section(WD_SECTION.NEW_PAGE)
-        page_setup(sec); furniture(sec, 'toc', th, 'پێڕست', title='پێڕست')
+        page_setup(sec); furniture(sec, 'toc', th, 'پێڕست', title='پێڕست', numbered=False)
         make_toc(th, pages)
     for n, sid in enumerate(secs):
         d = data_of(sid)
@@ -829,10 +830,13 @@ def main():
         f0 = d[0]
         kick = ptxt(f0['kids'][0]['h']) if f0.get('t') == 'box' else ''
         sub = ptxt(f0['kids'][1]['h']) if f0.get('t') == 'box' and len(f0['kids']) > 1 else ''
-        if n > 0 or front: sec = doc.add_section(WD_SECTION.NEW_PAGE)
+        if n > 0 or front: sec = doc.add_section(WD_SECTION.ODD_PAGE if n > 0 else WD_SECTION.NEW_PAGE)   # every part starts on an odd page (a blank page fills the gap)
         page_setup(sec)
         pth = partpal.hexs(partpal.part(grade, sid))
         furniture(sec, sid, pth, kick, sub)
+        sp_ = sec._sectPr
+        for e in sp_.findall(qn('w:pgNumType')): sp_.remove(e)          # add_section copies the previous section's properties
+        if n == 0 and front: sp_.find(qn('w:pgBorders')).addnext(el('w:pgNumType', start=1))     # the first part is page 1 (cover and contents have no number)
         width_cm = (210 - OUT_W - INN_W) / 10 - 0.2
         ctx = Ctx(sid, pth, width_cm)
         ctx.newpage = False
