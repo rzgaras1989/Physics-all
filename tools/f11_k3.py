@@ -25,16 +25,16 @@ def FV(S, x, y, word=None, z=32, c=NV, step=0, sub=None):
     if word: S.tx(x + z * 0.95, y, word, z=z * 0.86, al='l', c=c, step=step)
 
 
-def car(S, x, y, k=1.0, col='#9aa7b4', step=0):
+def car(S, x, y, k=1.0, col='#9aa7b4', step=0, fl=1):
     """a saloon car seen from the side, facing right; (x, y) = ground under the middle"""
-    P = lambda pts: [(x + px * k, y + py * k) for px, py in pts]
+    P = lambda pts: [(x + px * k * fl, y + py * k) for px, py in pts]
     S.pl(P([(-120, -22), (-122, -44), (-96, -52), (-62, -56), (-38, -86), (30, -86), (66, -58), (112, -52), (124, -40), (124, -22), (100, -18), (-100, -18)]), f=col, c='#5c6672', w=2.2, z=True, step=step)
     S.pl(P([(-34, -80), (-54, -58), (-10, -58), (-10, -80)]), f='#cfe6f5', c='#5c6672', w=1.8, z=True, step=step)
     S.pl(P([(-2, -80), (-2, -58), (56, -58), (34, -80)]), f='#cfe6f5', c='#5c6672', w=1.8, z=True, step=step)
     S.ln(x - 118 * k, y - 36 * k, x + 118 * k, y - 36 * k, c='#7d8a98', w=1.6, step=step)
     for wx in (-72, 74):
-        S.ci(x + wx * k, y - 16 * k, 21 * k, f='#2b2f36', c='#111', w=2, step=step)
-        S.ci(x + wx * k, y - 16 * k, 10 * k, f='#c8ced6', c='#8a929c', w=1.5, step=step)
+        S.ci(x + wx * k * fl, y - 16 * k, 21 * k, f='#2b2f36', c='#111', w=2, step=step)
+        S.ci(x + wx * k * fl, y - 16 * k, 10 * k, f='#c8ced6', c='#8a929c', w=1.5, step=step)
     S.ln(x - 140 * k, y + 5 * k, x + 140 * k, y + 5 * k, c='#222', w=2.4, step=step)
 
 

@@ -403,6 +403,14 @@ function joule(g, o, it, p, t) {
 function drawItem(g, o, it, p, t) {
   const m = it.mv;
   if (!m) return drawItem0(g, o, it, p, t);
+  if (m.kf) {                                    // key-frames [[u, dx, dy], ...] over one period T (a collision, a drift): the item is moved along them
+    const K = m.kf; let u = (t / (m.T || 6) + (m.ph || 0)) % 1; if (u < 0) u += 1;
+    let i = 0; while (i < K.length - 2 && u > K[i + 1][0]) i++;
+    const A = K[i], B = K[i + 1], w = B[0] > A[0] ? clamp((u - A[0]) / (B[0] - A[0]), 0, 1) : 1;
+    const fade = Math.min(1, u / .05, (1 - u) / .07);
+    g.save(); g.globalAlpha *= fade; g.translate(A[1] + (B[1] - A[1]) * w, (A[2] || 0) + ((B[2] || 0) - (A[2] || 0)) * w);
+    drawItem0(g, o, it, p * fade, t); g.restore(); return;
+  }
   const T = m.T || 4; let u = (t / T + (m.ph || 0)) % 1; if (u < 0) u += 1;
   let s = u, fade = 1;
   const md = m.m || 'saw';

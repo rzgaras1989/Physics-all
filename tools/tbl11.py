@@ -1,6 +1,8 @@
 """grade-11 tables rebuilt as real tables (instead of the pictures of Word tables)"""
 import patches, m11
 from circ11 import Ckt
+from scene_lib import Sc
+from fig11lib import parts
 
 MI = lambda x: f'<mi class="mb">{x}</mi>'
 MN = lambda x: f'<mn class="mb">{x}</mn>'
@@ -150,4 +152,56 @@ def k1_08(idg):
     return out + [t]
 
 
-TABLES = {'k1-15': k1_15, 'k1-08': k1_08, 'k7-41': k7_41, 'k8-24': k8_24, 'k8-45': k8_45}
+
+def _col_scene(kind):
+    """k5-58 : one collision, before (left) and after (right), with the velocities and momenta"""
+    from f11_k5 import VL, DR, TL
+    from f11_k3 import A as AR
+    S = Sc(600, 250, 1.8)
+    C1 = ('#dff4f6', '#1b6f86'); C2 = ('#e1e5f6', '#1e2f6e')
+    def disc(x, y, r, c, st=0): S.ci(x, y, r, f=c[0], c=c[1], w=2.6, step=st)
+    # before
+    disc(60, 90, 24, C1); disc(210, 90, 34, C2)
+    S.sy(60, 38, parts('m_1'), z=26); S.sy(210, 38, parts('m_2'), z=26)
+    AR(S, 60, 90, 112, 90, c=DR, w=4.5, h=15); AR(S, 210, 90, 120, 90, c=DR, w=4.5, h=15)
+    VL(S, 92, 150, 'v', '1,i', z=22); VL(S, 168, 150, 'v', '2,i', z=22)
+    AR(S, 40, 188, 90, 188, c=TL, w=7, h=16); AR(S, 215, 188, 130, 188, c=TL, w=7, h=16)
+    VL(S, 52, 238, 'p', '1,i', z=22); VL(S, 160, 238, 'p', '2,i', z=22)
+    # after
+    if kind == 0:
+        disc(430, 90, 24, C1); disc(458, 90, 34, C2); S.sy(444, 38, parts('m_1 + m_2'), z=26)
+        AR(S, 450, 90, 410, 90, c=DR, w=4.5, h=15); VL(S, 372, 140, 'v', 'f', z=22)
+        AR(S, 460, 188, 410, 188, c=TL, w=7, h=16); VL(S, 410, 238, 'p', 'f', z=22)
+    elif kind == 1:
+        disc(400, 90, 24, C1); disc(540, 90, 34, C2)
+        S.sy(400, 38, parts('m_1'), z=26); S.sy(540, 38, parts('m_2'), z=26)
+        AR(S, 400, 90, 300, 90, c=DR, w=4.5, h=15); AR(S, 540, 90, 570, 90, c=DR, w=4.5, h=15)
+        VL(S, 340, 150, 'v', '1,f', z=22); VL(S, 548, 150, 'v', '2,f', z=22)
+        AR(S, 430, 188, 345, 188, c=TL, w=7, h=16); AR(S, 520, 188, 548, 188, c=TL, w=7, h=16)
+        VL(S, 380, 238, 'p', '1,f', z=22); VL(S, 520, 238, 'p', '2,f', z=22)
+    else:
+        disc(400, 90, 24, C1); disc(500, 90, 34, C2)
+        S.sy(400, 38, parts('m_1'), z=26); S.sy(500, 38, parts('m_2'), z=26)
+        AR(S, 400, 90, 350, 90, c=DR, w=4.5, h=15); AR(S, 500, 90, 450, 90, c=DR, w=4.5, h=15)
+        VL(S, 345, 150, 'v', '1,f', z=22); VL(S, 462, 150, 'v', '2,f', z=22)
+        AR(S, 425, 188, 385, 188, c=TL, w=6, h=14); AR(S, 520, 188, 485, 188, c=TL, w=6, h=14)
+        VL(S, 378, 238, 'p', '1,f', z=22); VL(S, 470, 238, 'p', '2,f', z=22)
+    S.ln(300, 20, 300, 240, c='#c4cad6', w=1.6, d=[6, 6])
+    return S
+
+
+def k5_58(idg):
+    P = patches.P
+    rows = [['جۆری بەریەککەوتن', 'وەسف']]
+    t = patches.table(idg, rows, head_rows=1)
+    data = [('تەواو ناجیڕ', 'دوو تەنە بەریەککەوتووەکە بەیەکەوە دەنووسێن و خێرایییان دەبێتە یەك.', 'تەوژمی بەهێڵ', 0),
+            ('جیڕ', 'هەردوو تەنە بەریەککەوتووەکە دەگەڕێنەوە و بەجیا دەجووڵێن.', 'تەوژمی بەهێڵ و جووڵەوزە', 1),
+            ('ناجیڕ', 'شێوەی دوو تەنەکە دەگۆڕێن دوای بەریەککەوتنیان بەجۆرێك جووڵەوزە کەم دەکات لە کاتێکدا هەردوو تەنەکە بەجیا لەسەر جووڵە بەردەوام دەبن.', 'تەوژمی بەهێڵ', 2)]
+    for nm, ds, cons, kd in data:
+        t['rows'].append([{'bg': patches.HEAD, 'kids': [P(idg, f'<b>{nm}</b>', 'c')]},
+                          {'kids': [P(idg, ds, 'j'), P(idg, f'<b>پارێزراو:</b> {cons}', 'j')]}])
+        t['rows'].append([{'kids': [_anim(idg, _col_scene(kd), 620)], 'cs': 2}])
+    return [t]
+
+
+TABLES = {'k5-58': k5_58, 'k1-15': k1_15, 'k1-08': k1_08, 'k7-41': k7_41, 'k8-24': k8_24, 'k8-45': k8_45}
