@@ -613,28 +613,28 @@ export function mountAnim(el, b, ctx) {
   }
   if (b.cap) { const fc = document.createElement('figcaption'); fc.innerHTML = b.cap; el.appendChild(fc); }
   const ink = () => getComputedStyle(cv).getPropertyValue('--ink').trim() || getComputedStyle(cv).color || '#1c1e2c';
-  // a figure with an end (rest > 0: the picture is finished at `rest`) holds its last picture a moment and then starts again by itself
-  const loopT = A.rest > 0 ? A.rest + 2.4 : 0;
-  let tm = A.rest || 0, on = false, raf = 0, last = 0, ran = false;
+  // a figure with an end (rest > 0: the picture is finished at `rest`) plays ONCE and keeps its last picture; it starts again only when «دووبارە» is pressed
+  const endT = A.end != null ? A.end : (A.rest > 0 ? A.rest : 0);
+  let tm = A.rest || 0, on = false, raf = 0, last = 0, ran = false, done = false;
   const sync = () => {
     el.classList.toggle('on', on);
-    if (bPlay) { bPlay.classList.toggle('is-on', on); bPlay.querySelector('.ab-tx').textContent = on ? 'وەستان' : ran ? 'بەردەوامبە' : 'جووڵاندن'; }
+    if (bPlay) { bPlay.classList.toggle('is-on', on); bPlay.querySelector('.ab-tx').textContent = on ? 'وەستان' : done ? 'جووڵاندن' : ran ? 'بەردەوامبە' : 'جووڵاندن'; }
   };
   const frame = (now) => {
     raf = 0;
     if (!on || !cv.isConnected) { on = false; sync(); return; }
     tm += Math.min(.1, (now - last) / 1000); last = now;
-    if (loopT && tm > loopT) tm -= loopT;
+    if (endT && tm >= endT) { tm = endT; done = true; on = false; paint(tm, ink()); sync(); return; }   // finished: stays as it is
     paint(tm, ink());
     raf = requestAnimationFrame(frame);
   };
   const run = () => { on = true; el.classList.add('ran'); last = performance.now(); sync(); if (!raf) raf = requestAnimationFrame(frame); };
   const toggle = () => {
     if (on) { on = false; sync(); return; }
-    if (!ran) { ran = true; tm = 0; }
+    if (!ran || done) { ran = true; done = false; tm = 0; }   // after the end a new press plays it again from the start
     run();
   };
-  const replay = () => { ran = true; tm = 0; paint(0, ink()); run(); };       // from the very beginning, whether it runs, rests or is paused
+  const replay = () => { ran = true; done = false; tm = 0; paint(0, ink()); run(); };       // from the very beginning, whether it runs, rests or is paused
   if (!b.fx) cv.addEventListener('click', toggle);
   if (bPlay) { bPlay.addEventListener('click', toggle); bar.querySelector('.ab-rep').addEventListener('click', replay); }
   el._anim = { toggle, replay, isOn: () => on, time: () => tm };      // for tests

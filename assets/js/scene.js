@@ -51,16 +51,17 @@ function txt(g, o, it, alpha) {
     }
     let x = al === 'left' ? it.x : al === 'right' ? it.x - tot : it.x - tot / 2;
     g.direction = 'ltr'; g.textAlign = 'left';
+    const R = [];                                           // everything to draw: [text, x, y, font, halo width]
     it.p.forEach((p, i) => {
-      g.font = `${W[i][2] ? 'italic ' : ''}${W8} ${size}px ${MT}`;
-      halo(p[0], x, it.y, .34);
-      g.fillText(p[0], x, it.y);
-      const x0 = x; x += W[i][0];
-      g.font = `${W8} ${sub}px ${MT}`;
-      if (p[1]) { halo(p[1], x, it.y + size * .22, .5); g.fillText(p[1], x, it.y + size * .22); }
-      if (p[2]) { halo(p[2], x, it.y - size * .42, .5); g.fillText(p[2], x, it.y - size * .42); }
+      R.push([p[0], x, it.y, `${W[i][2] ? 'italic ' : ''}${W8} ${size}px ${MT}`, .34]);
+      x += W[i][0];
+      const f2 = `${W8} ${sub}px ${MT}`;
+      if (p[1]) R.push([p[1], x, it.y + size * .22, f2, .5]);
+      if (p[2]) R.push([p[2], x, it.y - size * .42, f2, .5]);
       x += W[i][1] + gp;
     });
+    for (const r of R) { g.font = r[3]; halo(r[0], r[1], r[2], r[4]); }       // all the halos first: the halo of a subscript must never cover the letter before it
+    for (const r of R) { g.font = r[3]; g.fillText(r[0], r[1], r[2]); }
   } else if (f === 'm') {                                    // italic letter(s) / numbers
     g.font = `italic ${W8} ${size}px ${MT}`; g.direction = 'ltr'; g.textAlign = al;
     halo(it.s, it.x, it.y, .34);
@@ -79,6 +80,24 @@ function txt(g, o, it, alpha) {
     g.fillText(it.s, it.x, it.y);
   }
   g.restore();
+}
+function readout(g, o, it, alpha) {                          // live numbers of a moving body: the distance it has covered and its displacement (v0 -> v1, in `u`)
+  const q = it._q ?? 1, v = (it.v1 - it.v0) * q, z = it.z || 24, u = it.u || 'cm';
+  const num = (x) => { const r = Math.round(Math.abs(x) * 10) / 10, t = (Number.isInteger(r) ? String(r) : r.toFixed(1)); return t; };
+  const dsp = (v > 0.04 ? '+' : v < -0.04 ? '\u2212' : '') + num(v) + ' ' + u, dst = num(v) + ' ' + u;
+  const grp = (cx, lab, val, c) => {
+    g.save(); g.globalAlpha = alpha; g.textBaseline = 'alphabetic';
+    g.font = `800 ${z}px ${KT}`; g.direction = 'rtl'; const w1 = g.measureText(lab).width;
+    g.font = `800 ${z}px ${MT}`; g.direction = 'ltr'; const w2 = g.measureText(val).width, gap = z * .45, tot = w1 + gap + 108;   // the number has a fixed room, so the label does not jump
+    const hal = o.paper || '#ffffff';
+    g.fillStyle = c; g.textAlign = 'right'; g.direction = 'rtl'; g.font = `800 ${z}px ${KT}`;
+    g.strokeStyle = hal; g.lineWidth = z * .3; g.lineJoin = 'round'; g.strokeText(lab, cx + tot / 2, it.y); g.fillText(lab, cx + tot / 2, it.y);
+    g.textAlign = 'left'; g.direction = 'ltr'; g.font = `800 ${z}px ${MT}`;
+    g.strokeText(val, cx - tot / 2, it.y); g.fillText(val, cx - tot / 2, it.y);
+    g.restore();
+  };
+  grp(it.x + it.dx, it.l1 || '\u062f\u0648\u0648\u0631\u06cc', dst, col(o, it.c1 || '#b3261e'));
+  grp(it.x - it.dx, it.l2 || '\u0644\u0627\u062f\u0627\u0646', dsp, col(o, it.c2 || '#1b6f86'));
 }
 function cap(g, o, it, alpha) {                              // «وێنەی 5-3» and its text
   g.save(); g.globalAlpha = alpha;
@@ -127,15 +146,6 @@ function ray(g, o, it, p, t) {
   if (p > 0 && p < 1) {                                      // the little light that runs along the ray
     g.fillStyle = '#fff3a0'; g.strokeStyle = c; g.lineWidth = 2.4;
     g.beginPath(); g.arc(hx, hy, 7, 0, TAU); g.fill(); g.stroke();
-  } else if (p >= 1 && o.live && !it.d) {                    // the finished ray: lights keep running along it (photons), one after the other
-    const n = Math.max(1, Math.round(L / 240)), sp = 150;
-    g.fillStyle = '#fff3a0'; g.strokeStyle = c; g.lineWidth = 2.2;
-    for (let k = 0; k < n; k++) {
-      let d = (((t || 0) * sp + k * L / n) % L + L) % L, i = 0;
-      while (i < seg.length - 1 && d > seg[i]) { d -= seg[i]; i++; }
-      const f = seg[i] ? d / seg[i] : 0, px = P[i * 2] + (P[i * 2 + 2] - P[i * 2]) * f, py = P[i * 2 + 1] + (P[i * 2 + 3] - P[i * 2 + 1]) * f;
-      g.beginPath(); g.arc(px, py, 6, 0, TAU); g.fill(); g.stroke();
-    }
   }
   g.restore();
 }
@@ -210,7 +220,11 @@ function poly(g, o, it, alpha) {
   let hx = P[0], hy = P[1];
   if (dr) {                                                       // a curve (graph, path, field line) is drawn from its start, a pen dot runs in front of it
     const reveal = L * alpha; let acc = 0;
-    for (let i = 0; i < seg.length; i++) {
+    if (it.ti) {                                                  // the points were taken at equal time steps: the pen reaches them at equal times (a thrown ball: slow at the top, fast at the ends)
+      const N = P.length / 2 - 1, f = alpha * N, k = Math.min(N, Math.floor(f));
+      for (let i = 1; i <= k; i++) { g.lineTo(P[i * 2], P[i * 2 + 1]); hx = P[i * 2]; hy = P[i * 2 + 1]; }
+      if (k < N) { const t = f - k; hx = P[k * 2] + (P[k * 2 + 2] - P[k * 2]) * t; hy = P[k * 2 + 1] + (P[k * 2 + 3] - P[k * 2 + 1]) * t; g.lineTo(hx, hy); }
+    } else for (let i = 0; i < seg.length; i++) {
       const x1 = P[i * 2], y1 = P[i * 2 + 1], x2 = P[i * 2 + 2], y2 = P[i * 2 + 3];
       if (acc + seg[i] <= reveal + 1e-6) { g.lineTo(x2, y2); hx = x2; hy = y2; acc += seg[i]; }
       else { const t = seg[i] ? (reveal - acc) / seg[i] : 0; if (t > 0) { hx = x1 + (x2 - x1) * t; hy = y1 + (y2 - y1) * t; g.lineTo(hx, hy); } break; }
@@ -218,7 +232,13 @@ function poly(g, o, it, alpha) {
   } else { for (let i = 2; i < P.length; i += 2) g.lineTo(P[i], P[i + 1]); if (it.z) g.closePath(); }
   if (it.f) { g.fillStyle = col(o, it.f); g.fill(); }
   if (it.c !== 0) { g.strokeStyle = col(o, it.c); g.lineWidth = (it.w || 3) * LK; g.setLineDash(it.d ? it.d.map((v) => v * LK) : []); g.stroke(); g.setLineDash([]); }
-  if (dr && alpha > .01 && alpha < .995 && it.c !== 0) {
+  if (dr && it.bl) {                                              // the moving body itself (a ball) sits at the head of its path
+    const r = it.bl;
+    g.fillStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.arc(hx + 2, hy + 3, r, 0, TAU); g.fill();
+    g.fillStyle = it.bc || '#ff7a1a'; g.strokeStyle = it.bs || '#7a2e00'; g.lineWidth = 2.6 * LK;
+    g.beginPath(); g.arc(hx, hy, r, 0, TAU); g.fill(); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.arc(hx - r * .3, hy - r * .32, r * .3, 0, TAU); g.fill();
+  } else if (dr && alpha > .01 && alpha < .995 && it.c !== 0) {
     g.fillStyle = col(o, it.c); g.strokeStyle = '#fff'; g.lineWidth = 2.6 * LK;
     g.beginPath(); g.arc(hx, hy, 7.5, 0, TAU); g.fill(); g.stroke();
   }
@@ -438,10 +458,10 @@ function drawItem(g, o, it, p, t) {
   const m = it.mv;
   if (!m) return drawItem0(g, o, it, p, t);
   if (m.kf) {                                    // key-frames [[u, dx, dy], ...] over one period T (a collision, a drift): the item is moved along them
-    const K = m.kf; let u = (t / (m.T || 6) + (m.ph || 0)) % 1; if (u < 0) u += 1;
+    const K = m.kf; const u = Math.max(0, Math.min(1, t / (m.T || 6) + (m.ph || 0)));      // plays once and stays in its last position
     let i = 0; while (i < K.length - 2 && u > K[i + 1][0]) i++;
     const A = K[i], B = K[i + 1], w = B[0] > A[0] ? clamp((u - A[0]) / (B[0] - A[0]), 0, 1) : 1;
-    const fade = Math.min(1, u / .05, (1 - u) / .07);
+    const fade = Math.min(1, u / .05);
     g.save(); g.globalAlpha *= fade; g.translate(A[1] + (B[1] - A[1]) * w, (A[2] || 0) + ((B[2] || 0) - (A[2] || 0)) * w);
     drawItem0(g, o, it, p * fade, t); g.restore(); return;
   }
@@ -471,7 +491,9 @@ function drawItem0(g, o, it, p, t) {
     case 'wv': wave(g, o, it, p, t); break;
     case 'emw': emwave(g, o, it, p, t); break;
     case 'ew': ewave(g, o, it, p, t); break;
-    case 'ln': lineP(g, it.x1, it.y1, it.x2, it.y2, it.w || 3, col(o, it.c), it.d); break;
+    case 'ln': if (it.gr) { const q = it._q ?? 1; g.save(); g.globalAlpha *= Math.min(1, p * 4); lineP(g, it.x1, it.y1, it.x1 + (it.x2 - it.x1) * q, it.y1 + (it.y2 - it.y1) * q, it.w || 3, col(o, it.c), it.d); g.restore(); }   // grows with the body that draws it
+      else lineP(g, it.x1, it.y1, it.x2, it.y2, it.w || 3, col(o, it.c), it.d); break;
+    case 'rd': readout(g, o, it, p); break;
     case 'ar': { const c = col(o, it.c), a = Math.atan2(it.y2 - it.y1, it.x2 - it.x1), hs = it.h || 17;
       if (it.fr) { g.save(); g.globalAlpha *= Math.min(1, p * 3); lineP(g, it.x1, it.y1, it.x2 - Math.cos(a) * hs * .6, it.y2 - Math.sin(a) * hs * .6, it.w || 3, c, it.d); head(g, it.x2, it.y2, a, hs, c); g.restore(); break; }   // slides in whole (tail to head construction)
       const q = it.st ? p : 1, X2 = it.x1 + (it.x2 - it.x1) * q, Y2 = it.y1 + (it.y2 - it.y1) * q, hq = hs * Math.min(1, q * 2.2);   // the arrow grows out of its tail
@@ -501,31 +523,47 @@ function drawItem0(g, o, it, p, t) {
 }
 
 export function sceneCycle(sc) { return T0 + (sc.n || 0) * (sc.D || 2.2) + HOLD; }
+const CONT = new Set(['pt', 'fl', 'cur', 'sw', 'pnd', 'rw', 'jl', 'wf', 'wv', 'emw', 'ew']);
+// a figure with a wave, a flow, a pendulum ... keeps moving for ever (its steps still play only once)
+function continuous(sc) {
+  if (sc._c == null) sc._c = sc.items.some((it) => CONT.has(it.k) || (it.mv && !it.mv.kf)) ? 1 : 0;
+  return sc._c === 1;
+}
+// when the figure is finished (0: it never ends)
+export function sceneEnd(sc) {
+  if (continuous(sc)) return 0;
+  let e = sceneCycle(sc);
+  if (sc.per) for (const it of sc.items) if (it.mv && it.mv.kf) e = Math.max(e, (it.mv.T || 6) * (1 - (it.mv.ph || 0)) + .3);
+  return e;
+}
 export function drawScene(sc, g, o, tm) {
-  const D = sc.D || 2.2, n = sc.n || 0, Tc = sceneCycle(sc), u = tm % Tc;
+  const D = sc.D || 2.2, n = sc.n || 0, Tc = sceneCycle(sc), u = Math.min(tm, Tc);          // plays once and then keeps its last picture (it starts again only when «دووبارە» is pressed)
+  const tmo = sc.per || continuous(sc) ? tm : u;                       // the time the moving items go by
   g.save();
   if (sc.bg) { g.fillStyle = sc.bg; g.fillRect(0, 0, sc.W, sc.H); }
   for (const it of sc.items) {
-    let p = 1;
+    let p = 1, q = 1;
     if (it.st) {
-      const pk = clamp((u - T0 - (it.st - 1) * D) / D, 0, 1);
+      const pk = clamp((u - T0 - (it.st - 1) * D) / (D * (it.sp || 1)), 0, 1);       // `sp`: the item takes several steps
       const isRay = it.k === 'ray';
       const isArr = it.k === 'ar' || it.k === 'dm';
       const isTr = it.k === 'pl' && isTrace(it);
       const a = it.a ?? (isRay ? 0 : isTr ? .03 : isArr ? .04 : .74), b = it.b ?? (isRay ? .78 : isTr ? .8 : isArr ? .6 : .92);
       p = clamp((pk - a) / (b - a), 0, 1);
       if (!isRay && !isTr) p = ss(p);
+      q = it.mw ? ss(clamp((pk - it.mw[0]) / (it.mw[1] - it.mw[0]), 0, 1)) : p;       // `mw`: the window of its movement (a ball on a ruler), apart from the window it appears in
     }
-    if (p <= 0) continue;
+    if (p <= 0 && !it.bl) continue;
+    it._q = q;
     if (it.fr) {                                                  // the item flies in: it starts displaced by `fr` and glides to its place while it appears
-      const e = 1 - p; g.save(); g.translate(it.fr[0] * e, it.fr[1] * e);
-      drawItem(g, o, it, p, sc.per ? tm : u); g.restore();
-    } else drawItem(g, o, it, p, sc.per ? tm : u);
+      const e = 1 - q; g.save(); g.translate(it.fr[0] * e, it.fr[1] * e);
+      drawItem(g, o, it, p, tmo); g.restore();
+    } else drawItem(g, o, it, p, tmo);
   }
   g.restore();
 }
 // the registry entry of a figure made from data
 export function sceneAnim(sc, bw) {
   const rest = sc.rest ?? (T0 + (sc.n || 0) * (sc.D || 2.2) + HOLD * .5);
-  return { W: sc.W, H: sc.H, rest, bw: bw || 520, draw: (g, o, tm) => drawScene(sc, g, o, tm) };
+  return { W: sc.W, H: sc.H, rest, end: sceneEnd(sc), bw: bw || 520, draw: (g, o, tm) => drawScene(sc, g, o, tm) };
 }
