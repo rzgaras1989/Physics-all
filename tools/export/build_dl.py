@@ -26,9 +26,10 @@ json.dump(man, open(f'{HERE}/dl/manifest_{grade}.json', 'w'), ensure_ascii=False
 def run(j):
     name, sid, a, b = j
     extra = ['--from', str(a)] + (['--to', str(b)] if b else [])
-    r1 = subprocess.run(['python3', f'{HERE}/build_pdf.py', grade, sid, '--nocover', '--out', f'{HERE}/dl/{name}.pdf'] + extra, capture_output=True, text=True)
+    if os.environ.get('DOCX_ONLY'): r1 = None
+    else: r1 = subprocess.run(['python3', f'{HERE}/build_pdf.py', grade, sid, '--nocover', '--out', f'{HERE}/dl/{name}.pdf'] + extra, capture_output=True, text=True)
     r2 = subprocess.run(['python3', f'{HERE}/make_docx.py', grade, sid, '--nocover', '--out', f'{HERE}/dl/{name}.docx'] + extra, capture_output=True, text=True)
     ok = os.path.exists(f'{HERE}/dl/{name}.pdf') and os.path.exists(f'{HERE}/dl/{name}.docx')
-    print(name, 'ok' if ok else 'FAIL', r1.stderr[-200:] if not ok else '', r2.stderr[-200:] if not ok else '', flush=True)
+    print(name, 'ok' if ok else 'FAIL', (r1.stderr[-200:] if r1 and not ok else ''), r2.stderr[-200:] if not ok else '', flush=True)
 with ThreadPoolExecutor(2) as ex: list(ex.map(run, jobs))
 print('done')

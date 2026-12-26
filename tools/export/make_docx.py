@@ -505,25 +505,21 @@ def do_sol(b, cont, ctx):
     ans = b.get('kind') == 'ans'
     col = 'D97706' if ans else th[1]
     fill = 'FFF7F0' if ans else 'F3F8FF'
-    t = make_table(cont, 2, 1, ctx.width_cm)
+    t = make_table(cont, 1, 1, ctx.width_cm)
     set_col_width(t, [ctx.width_cm])
-    # label row
-    lc = t.cell(0, 0)
-    lc._tc.get_or_add_tcPr().append(el('w:shd', val='clear', color='auto', fill=col))
-    cell_borders(lc, col, 6); cell_margins(lc, 20, 20, 140, 140); tc_sort(lc)
-    mark_fresh(lc)
-    lp = new_par(lc, None, keep_next=True, after=0, before=0)
-    lp.paragraph_format.line_spacing = 1.0
-    add_run(lp, b.get('label') or ('وەڵام' if ans else 'شیکار'), color='FFFFFF', bold=True, size=BASE - 1.5)
-    trpr = t.rows[0]._tr.get_or_add_trPr(); trpr.append(el('w:cantSplit'))
-    # body row
-    bc = t.cell(1, 0)
+    bc = t.cell(0, 0)
     bc._tc.get_or_add_tcPr().append(el('w:shd', val='clear', color='auto', fill=fill))
-    cell_borders(bc, col, 6); cell_margins(bc, 70, 70, 140, 140); tc_sort(bc)
+    cell_borders(bc, col, 8); cell_margins(bc, 25, 45, 120, 120); tc_sort(bc)
     mark_fresh(bc)
-    sub = copy.copy(ctx); sub.width_cm = ctx.width_cm - 0.6
+    lp = new_par(bc, None, keep_next=True, after=1, before=0)
+    lp.paragraph_format.line_spacing = 1.0
+    add_run(lp, '\u00a0' + (b.get('label') or ('وەڵام' if ans else 'شیکار')) + '\u00a0', color='FFFFFF', bold=True, size=BASE - 2, shd=col)
+    sub = copy.copy(ctx); sub.width_cm = ctx.width_cm - 0.5
     render(b['kids'], bc, sub)
     fill_cell_end(bc)
+    for p in bc.paragraphs[1:]:                          # tighter lines inside the box (the PDF box is compact)
+        if p.paragraph_format.line_spacing is None or p.paragraph_format.line_spacing > 1.1: p.paragraph_format.line_spacing = 1.08
+        if p.paragraph_format.space_after is None or p.paragraph_format.space_after > Pt(2): p.paragraph_format.space_after = Pt(1.5)
     spacer(cont)
 
 
@@ -633,6 +629,7 @@ def field(p, instr, **kw):
         rpr = r._r.get_or_add_rPr(); set_fonts(rpr)
         if kw.get('color'): rpr.append(el('w:color', val=kw['color']))
         rpr.insert(1, el('w:b')); rpr.append(el('w:sz', val=kw.get('sz', 26)))
+        if kw.get('shd'): rpr.append(el('w:shd', val='clear', color='auto', fill=kw['shd']))
         r._r.append(child)
     run_with(el('w:fldChar', fldCharType='begin'))
     it = OxmlElement('w:instrText'); it.set(qn('xml:space'), 'preserve'); it.text = ' ' + instr + ' '
@@ -643,35 +640,81 @@ def field(p, instr, **kw):
     run_with(el('w:fldChar', fldCharType='end'))
 
 
+def hf_table(part, widths_cm, border_side, color):
+    """a borderless one-row table in a header/footer (columns run right to left); only one side carries the rule"""
+    tw = sum(widths_cm)
+    t = part.add_table(1, len(widths_cm), Cm(tw))
+    tblpr = t._tbl.tblPr
+    tblpr.append(el('w:bidiVisual'))
+    t.alignment = WD_TABLE_ALIGNMENT.CENTER
+    t.autofit = False
+    tblpr.append(el('w:tblLayout', type='fixed'))
+    tww = tblpr.find(qn('w:tblW'))
+    if tww is None:
+        tww = el('w:tblW'); tblpr.append(tww)
+    tww.set(qn('w:w'), str(int(tw / 2.54 * 1440))); tww.set(qn('w:type'), 'dxa')
+    order = ['tblStyle', 'tblpPr', 'tblOverlap', 'bidiVisual', 'tblStyleRowBandSize', 'tblStyleColBandSize', 'tblW', 'jc', 'tblCellSpacing', 'tblInd', 'tblBorders', 'shd', 'tblLayout', 'tblCellMar', 'tblLook']
+    kids = list(tblpr)
+    for k in kids: tblpr.remove(k)
+    for k in sorted(kids, key=lambda k: order.index(etree.QName(k).localname) if etree.QName(k).localname in order else 99): tblpr.append(k)
+    set_col_width(t, widths_cm)
+    cells = []
+    for i, c in enumerate(t.rows[0].cells):
+        tcpr = c._tc.get_or_add_tcPr()
+        tb = el('w:tcBorders')
+        tb.append(el(f'w:{border_side}', val='single', sz=8, space=0, color=color))
+        tcpr.append(tb)
+        cell_margins(c, 10, 10, 20, 20)
+        tcpr.append(el('w:vAlign', val='center'))
+        tc_sort(c)
+        p = c.paragraphs[0]
+        ppr = p._p.get_or_add_pPr()
+        if ppr.find(qn('w:bidi')) is None: ppr.append(el('w:bidi'))
+        p.paragraph_format.space_before = Pt(0); p.paragraph_format.space_after = Pt(0)
+        p.paragraph_format.line_spacing = 1.0
+        cells.append(p)
+    return t, cells
+
+
+def tiny_tail(part, t):
+    """Word wants a paragraph after a table in a header/footer: the original first paragraph, made 1 pt high, goes behind the table"""
+    hp = part.paragraphs[0]
+    for p in list(part.paragraphs)[1:]: p._p.getparent().remove(p._p)
+    for r in list(hp.runs): r._r.getparent().remove(r._r)
+    t._tbl.getparent().remove(t._tbl); hp._p.addprevious(t._tbl)
+    ppr = hp._p.get_or_add_pPr()
+    for e in list(ppr): ppr.remove(e)
+    ppr.append(el('w:spacing', before=0, after=0, line=20, lineRule='exact'))
+    r = hp.add_run(''); rpr = r._r.get_or_add_rPr(); rpr.append(el('w:sz', val=2)); rpr.append(el('w:szCs', val=2))
+
+
 def furniture(sec, sid, th, kick, sub='', title=None, numbered=True):
-    """the same header / footer / frame on both grades (only the colours differ)"""
+    """header / footer like the PDF page: [title | part | author] above, [number bubble | school text] below"""
     sec.header.is_linked_to_previous = False
     sec.footer.is_linked_to_previous = False
-    hp = sec.header.paragraphs[0]
-    for p in list(sec.header.paragraphs)[1:]: p._p.getparent().remove(p._p)
-    for r in list(hp.runs): r._r.getparent().remove(r._r)
-    ppr = hp._p.get_or_add_pPr()
-    if ppr.find(qn('w:bidi')) is None: ppr.append(el('w:bidi'))
-    pb = el('w:pBdr'); pb.append(el('w:bottom', val='single', sz=10, space=2, color=th[1])); ppr.append(pb)
-    hp.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    hp.paragraph_format.space_after = Pt(0)
-    add_run(hp, f'فیزیا : {GNAME[grade]}', color=th[0], bold=True, size=BASE - 1)
-    add_run(hp, '   ◆   ', color=GOLD, bold=True, size=BASE - 4)
-    add_run(hp, title or (kick + ('  ' + sub if sub else '')), color='17233D', bold=True, size=BASE - 1)
-    add_run(hp, '   ◆   ', color=GOLD, bold=True, size=BASE - 4)
-    add_run(hp, 'ئامادەکردنی م. ڕزگار سعید', color='55627F', bold=True, size=BASE - 2)
-    fp = sec.footer.paragraphs[0]
-    for p in list(sec.footer.paragraphs)[1:]: p._p.getparent().remove(p._p)
-    for r in list(fp.runs): r._r.getparent().remove(r._r)
-    fpr = fp._p.get_or_add_pPr()
-    if fpr.find(qn('w:bidi')) is None: fpr.append(el('w:bidi'))
-    pb = el('w:pBdr'); pb.append(el('w:top', val='single', sz=10, space=2, color=th[1])); fpr.append(pb)
-    fp.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    fp.paragraph_format.space_before = Pt(0)
+    W = (210 - OUT_W - INN_W) / 10
+    # ---- header
+    ht, hc = hf_table(sec.header, [W * .31, W * .38, W * .31], 'bottom', th[1])
+    add_run(hc[0], f'فیزیا : {GNAME[grade]}', color=th[0], bold=True, size=BASE - 1)
+    if title is None:
+        add_run(hc[1], '\u00a0' + kick + '\u00a0', color='17233D', bold=True, size=BASE - 2, shd=GOLD)
+        if sub: add_run(hc[1], '  ' + sub, color='17233D', bold=True, size=BASE - 1)
+    else:
+        add_run(hc[1], title, color='17233D', bold=True, size=BASE - 1)
+    hc[1].alignment = WD_ALIGN_PARAGRAPH.CENTER
+    add_run(hc[2], 'ئامادەکردنی م. ڕزگار سعید', color='55627F', bold=True, size=BASE - 2)
+    hc[2].alignment = WD_ALIGN_PARAGRAPH.RIGHT        # in a right-to-left paragraph "right" is the end = the left edge of the page
+    tiny_tail(sec.header, ht)
+    # ---- footer
+    ft, fc = hf_table(sec.footer, [W * .1, W * .8, W * .1], 'top', th[1])
+    add_run(fc[1], FT, color=th[0], bold=True, size=BASE - 2)
+    fc[1].alignment = WD_ALIGN_PARAGRAPH.CENTER
     if numbered:                                       # the contents page carries no number
-        field(fp, 'PAGE', color=th[0], sz=24)
-        add_run(fp, '   ◆   ', color=GOLD, bold=True, size=BASE - 4)
-    add_run(fp, FT, color=th[0], bold=True, size=BASE - 2)
+        add_run(fc[2], '\u00a0', size=BASE, shd=th[0])
+        field(fc[2], 'PAGE', color='FFFFFF', sz=22, shd=th[0])
+        add_run(fc[2], '\u00a0', size=BASE, shd=th[0])
+        fc[2].alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    tiny_tail(sec.footer, ft)
     set_borders(sec, th[1])
 
 
