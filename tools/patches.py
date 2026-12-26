@@ -424,6 +424,12 @@ def build(name, orig):
     if name == 's5-18': return t_s5_18(idg)
     if name == 's6-12': return t_s6_12(idg)
     if name == 's6-13': return lens_table(idg)
+    if name[0] == 'k':
+        import patches11
+        r = patches11.build(name, idg, orig)
+        if r is not None: return r
+        import figs11
+        return figs11.build(name, idg, orig)
     import sc_figs
     return sc_figs.build(name, idg, orig)
 
