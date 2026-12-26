@@ -120,4 +120,34 @@ def k7_41(idg):
     return [t]
 
 
-TABLES = {'k7-41': k7_41, 'k8-24': k8_24, 'k8-45': k8_45}
+def k1_15(idg):
+    P = patches.P
+    V = math(SUB(MI('v'), MI('i')))
+    A = math(MI('a'))
+    rows = [['جووڵە', V, A],
+            ['خێرابوون', '+', '+'], ['خێرابوون', '−', '−'],
+            ['هێواش بوون', '+', '−'], ['هێواش بوون', '−', '+'],
+            ['خێرایی نەگۆڕ (تاودان = سفر)', '+ یان −', 'سفر'],
+            ['خێرابوون لە وەستانەوە', 'سفر', '+ یان −'],
+            ['مانەوە لە باری وەستاندا', 'سفر', 'سفر']]
+    t = patches.table(idg, rows, head_rows=1)
+    for r in t['rows'][1:]:
+        r[0]['bg'] = patches.HEAD
+    return [t]
+
+
+def k1_08(idg):
+    import f11_k1, figs11
+    sc = f11_k1.f_k1_08()
+    out = [figs11._anim(idg, sc, 600)]
+    out += figs11._cap(idg, '7-1', 'دەتوانرێت خێرایی ساتی لە هەر ساتێکی دیاریکراودا دیاری بکرێت بە پێوانی لاری لێکەوتی چەماوەکە لەو خاڵەدا.')
+    rows = [[{'h': '<span class="tcap"><b class="tnum">خشتەی <bdi dir="ltr">2-1</bdi></b><b>داتاکانی (خێرایی – کات)</b></span>', 'cs': 2}],
+            [math(MI('t'), '<mtext> (s)</mtext>'), math(MI('v'), '<mtext> (m/s)</mtext>')]]
+    for t_, v_ in ((0, 0), (1, 4), (2, 8), (3, 12), (4, 16)):
+        rows.append(['%.1f' % t_, '%.1f' % v_])
+    t = patches.table(idg, rows, head_rows=2)
+    t['rows'][0][0]['kids'][0]['a'] = 'c'
+    return out + [t]
+
+
+TABLES = {'k1-15': k1_15, 'k1-08': k1_08, 'k7-41': k7_41, 'k8-24': k8_24, 'k8-45': k8_45}
