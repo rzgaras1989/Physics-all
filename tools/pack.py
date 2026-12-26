@@ -9,7 +9,7 @@ JSON payloads are gzip-compressed before encryption.
 import base64, glob, gzip, hashlib, json, os, re, sys
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import patches, solwrap, prep
+import patches, solwrap, solcenter, prep
 
 out_dir, app_dir = sys.argv[1], sys.argv[2]
 key = base64.b64decode(os.environ['PA_KEY'])
@@ -51,6 +51,7 @@ for p in files:
     import motion; d['blocks'] = motion.apply(d['blocks'])
     if replaced: print('  patched', sid, ' '.join(replaced))
     d['blocks'], nsol = solwrap.apply(sid, d['blocks'])
+    d['blocks'] = solcenter.apply(d['blocks'])
     if nsol: print('  solutions hidden', sid, nsol)
     def media_of(arr):
         for b in arr:
