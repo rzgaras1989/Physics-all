@@ -1,14 +1,15 @@
 """print the booklet: every part is flowed as a transparent content PDF (print.html), a template PDF (frame, header, footer, page number)
-is made for every page, and both are merged page by page.
-usage: build_pdf.py <grade 10|11> [sections s1 s2 ...] [--out file.pdf]"""
-import sys, asyncio, json, re, os, html
+is made for every page, and both are merged page by page.  ONE design for both grades -- only the colours differ.
+the whole book (no --nocover) = page 1 cover, page 2 contents (پێڕست), then the parts.
+usage: build_pdf.py <grade 10|11> [sections s1 s2 ...] [--out file.pdf] [--nocover] [--from n --to m]"""
+import sys, asyncio, json, re, os, html, subprocess
 from playwright.async_api import async_playwright
 from pypdf import PdfReader, PdfWriter
 HERE = os.path.dirname(os.path.abspath(__file__))
 BASE = 'http://localhost:8765'
-THEME = {'s1': ('#13306d', '#2f6fbf', '#e8f0fc'), 's2': ('#0d4a47', '#1f9a8a', '#e3f5f2'), 's3': ('#35541a', '#6b9a3a', '#eef5e2'),
-         's4': ('#7a3a0c', '#d9782b', '#fdf0e3'), 's5': ('#47196b', '#8a4fc4', '#f2e9fb'), 's6': ('#0c3d6b', '#2a8fd0', '#e4f2fb'),
-         's7': ('#6b1130', '#c23b62', '#fbe8ee'), 'g11': ('#0f2a4a', '#1f6f8b', '#eaf2f6')}
+# light colours only (dark fills print badly): a = accent text, b = accent line, soft = tint, soft2 = lighter tint
+PAL = {'10': dict(a='#2a74b8', b='#4aa3df', soft='#e3f1fb', soft2='#f4f9fe', gold='#f2b632', ink='#1d5f9a'),
+       '11': dict(a='#1f8a5b', b='#3dbb85', soft='#def4e9', soft2='#f3fbf7', gold='#f2b632', ink='#1f8a5b')}
 args = [a for a in sys.argv[1:]]
 grade = args.pop(0)
 out = None
@@ -23,71 +24,152 @@ if '--nocover' in args:
     args.remove('--nocover'); NOCOVER = True
 secs = args or ([f'k{i}' for i in range(1, 9)] if grade == '11' else [f's{i}' for i in range(1, 8)])
 GN = {'10': 'پۆلی دەیەمی زانستی', '11': 'پۆلی یازدەیەمی زانستی'}[grade]
+P = PAL[grade]
 out = out or f'{HERE}/out/physics_grade{grade}.pdf'
 TAG = os.path.basename(out).replace('.pdf', '').replace(' ', '_')
 
-FT = {'10': 'ئامادەیی هەڵگوردی تێکەڵ ...... پەیمانگای (ژیوا) ...... پەیمانگای (میلان)',
-      '11': 'ئامادەیی هەڵگوردی تێکەڵ ...... پەیمانگای (ژیوا) ...... پەیمانگای (وانیار)'}
-SN = {f"k{i}": "بەشی " + str(i).translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")) for i in range(1, 9)}
+# the same footer on both grades: only the two institutes that exist today
+FT = 'ئامادەیی هەڵگوردی تێکەڵ ...... پەیمانگای (ژیوا) ...... پەیمانگای (میلان)'
+SECNAME = {1: 'یەکەم', 2: 'دووەم', 3: 'سێیەم', 4: 'چوارەم', 5: 'پێنجەم', 6: 'شەشەم', 7: 'حەوتەم', 8: 'هەشتەم'}
 
 def txt(h):
     return re.sub(r'\s+', ' ', re.sub(r'ـ+', '', re.sub(r'<[^>]+>', '', h or ''))).strip()
 
+def load(sid):
+    return json.load(open(f'{HERE}/data/{"g11_" if grade == "11" else ""}{sid}.json'))['blocks']
+
 def kick_of(sid):
-    d = json.load(open(f'{HERE}/data/{"g11_" if grade == "11" else ""}{sid}.json'))
-    f = d['blocks'][0]
-    return txt(f['kids'][0]['h']) if f.get('t') == 'box' else ''
+    f = load(sid)[0]
+    return (txt(f['kids'][0]['h']) if f.get('t') == 'box' else ''), (txt(f['kids'][1]['h']) if f.get('t') == 'box' and len(f['kids']) > 1 else '')
+
+def lessons_of(sid):
+    """[(number text, title)] of the lv1 headings of a part"""
+    d = load(sid)
+    res = []
+    for i, b in enumerate(d):
+        if b['t'] == 'h' and b.get('lv') == 1:
+            t = txt(b['h']).replace('−', '-')
+            m = re.match(r'^(?:بەندی)\s*\(?\s*([\d٠-٩]+\s*-\s*[\d٠-٩]+)\s*\)?\s*(.*)$', t)
+            num, title = (m.group(1).replace(' ', ''), m.group(2).strip()) if m else ('', t)
+            if not title:                                    # a lesson whose title is missing in the source: take the first highlighted term
+                for x in d[i + 1:i + 4]:
+                    mm = re.search(r'class="c"[^>]*>([^<]{2,40}?)\s*[:/]?\s*</span>', x.get('h') or '')
+                    if x['t'] == 'p' and mm:
+                        title = txt(mm.group(1)); break
+            res.append((num, title))
+    return res
 
 INTRO = {'10': ['خوێندکاری ئازیز ، بەخێربێیت بۆ قۆناغی ئامادەیی.', 'پۆلی دەیەم یەکێکە لە گرنگترین قۆناغەکانی خوێندن.',
   'لە پۆلی دەیەمەوە خوێندکار ئەتوانێت بناغەیەکی باش بۆ خۆی دروست بکات کە لە ئاستەکانی دواتری خوێندن سودی لێوەرگرێت.',
   'ئەم مەلزەمەیە (پەرتووک) لە بەردەستی تۆدایە بە شێوەیەکی زۆر ئاسان و کاریگەر داڕێژراوە بۆ ئەوەی خوێندکار بنچینەیەکی زۆر باش لە وانەی «فیزیا» دروست بکات و زۆرترین سودی لێوەرگرێت.'],
   '11': ['خوێندکاری ئازیز ، بەخێربێیت بۆ پۆلی یازدەیەمی زانستی.', 'ئەم مەلزەمەیە (پەرتووک) بە شێوەیەکی ئاسان و کاریگەر داڕێژراوە بۆ ئەوەی بنچینەیەکی زۆر باش لە وانەی «فیزیا» دروست بکەیت و زۆرترین سودی لێوەرگرێت.']}
+
+VARS = f'--a:{P["a"]};--b:{P["b"]};--soft:{P["soft"]};--soft2:{P["soft2"]};--gold:{P["gold"]};--ink:{P["ink"]}'
+BASECSS = '''@page{size:A4;margin:0}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+html,body{margin:0;padding:0;font-family:"S Jihad","Vazirmatn","Naskh",sans-serif}'''
+
+# ----------------------------------------------------------------------------------------------- cover (the same layout for both grades)
+ICO = {
+ 'fb': '<circle cx="20" cy="20" r="19" fill="#1877f2"/><path d="M21.6 33V21.6h3.7l.6-4.3h-4.3v-2.7c0-1.2.4-2.1 2.1-2.1H26V8.7c-.4 0-1.7-.2-3.2-.2-3.2 0-5.4 2-5.4 5.5v3.3h-3.6v4.3h3.6V33z" fill="#fff"/>',
+ 'sn': '<circle cx="20" cy="20" r="19" fill="#fffc00" stroke="#e5c800" stroke-width="1"/><path d="M20 9c-3.6 0-6 2.6-6 6v2.6c-1.2.3-2.4.6-2.4 1.5 0 .7 1.1 1 2 1.2-.4 1.1-1.4 2-2.8 2.5 0 1 1.9 1.1 2.9 1.3.4.6.6 1.3 1.9 1 1.7-.5 2.4-1.3 4.4-1.3s2.7.8 4.4 1.3c1.3.3 1.5-.4 1.9-1 1-.2 2.9-.3 2.9-1.3-1.4-.5-2.4-1.4-2.8-2.5.9-.2 2-.5 2-1.2 0-.9-1.2-1.2-2.4-1.5V15c0-3.4-2.4-6-6-6z" fill="#fff" stroke="#222" stroke-width="1.3" stroke-linejoin="round"/>',
+ 'wa': '<circle cx="20" cy="20" r="19" fill="#25d366"/><path d="M11 29l1.5-4.6A9 9 0 1 1 15.8 28z" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/><path d="M16.3 15.2c-.5 2.6 2.7 7.2 7 8l1.5-1.5-2-1.3-1 .9c-1-.5-2.5-1.9-2.9-2.9l.9-1-1.2-2z" fill="#fff"/>',
+ 'tg': '<circle cx="20" cy="20" r="19" fill="#2aabee"/><path d="M9.5 19.6l20-7.7-3.3 16.4-5.4-4-2.8 2.7v-4.9l9-8.2-11.8 7.2z" fill="#fff"/>',
+ 'vb': '<circle cx="20" cy="20" r="19" fill="#7360f2"/><path d="M13 12.5c.9-.8 2-.7 2.6.2l1.1 1.6c.4.7.3 1.2-.3 1.8l-.6.6c.8 2.2 2.7 4 4.8 4.9l.7-.7c.5-.5 1.1-.5 1.7-.2l1.8 1.2c.8.6.9 1.6.2 2.5-1 1.1-2.4 1.6-3.9 1-4.4-1.6-8.6-5.8-9.9-10-.4-1.4.2-2.4 1.8-2.9z" fill="#fff"/><path d="M21 11.6a8 8 0 0 1 7.4 7.3M21.2 14.6a5.2 5.2 0 0 1 4.6 4.5" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/>'}
+def ico(k, s=46):
+    return f'<svg viewBox="0 0 40 40" width="{s}" height="{s}">{ICO[k]}</svg>'
+
 COVER = '''<!doctype html><html lang="ckb" dir="rtl"><head><meta charset="utf-8"><style>
-@page{size:A4;margin:0}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-html,body{margin:0;font-family:"S Jihad","Vazirmatn","Naskh",sans-serif}
-.c{position:relative;width:210mm;height:297mm;overflow:hidden;background:url(/export/assets/cov10-000.jpg) center/100% 100% no-repeat}
-.q{position:absolute;top:8.2mm;left:12mm;right:12mm;height:112mm;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#1c1a2e;padding:0 6mm}
-.q h1{margin:0;font-size:60px;font-weight:900;color:#13203f;line-height:1.2}.q h2{margin:.1em 0 .35em;font-size:30px;font-weight:900;color:#b3150f}
-.q p{margin:.28em 0;font-size:17px;font-weight:700;line-height:1.75}.q .w{color:#c1121f;font-weight:900;margin-top:.6em}
-</style></head><body><div class="c"><div class="q"><h1>فیزیا</h1><h2>@@GN@@</h2>@@P@@</div></div></body></html>'''
+@@BASE@@
+.c{@@VARS@@;position:relative;width:210mm;height:297mm;overflow:hidden;background:linear-gradient(170deg,#fff 0%,var(--soft2) 55%,var(--soft) 100%);color:#17233d}
+.fr{position:absolute;inset:6mm;border:2pt solid var(--b);border-radius:6mm}
+.fr2{position:absolute;inset:8.2mm;border:.6pt solid var(--a);border-radius:4.6mm}
+.atom{position:absolute;left:-30mm;top:-24mm;width:150mm;height:150mm;opacity:.9}
+.atom2{position:absolute;right:-34mm;bottom:40mm;width:120mm;height:120mm;opacity:.55}
+.top{position:absolute;top:16mm;left:15mm;right:15mm;height:152mm;border-radius:10mm;background:linear-gradient(180deg,#fff,var(--soft));border:2.4pt solid var(--b);box-shadow:0 0 0 2.2mm #fff,0 0 0 2.9mm var(--gold);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:6mm 14mm;overflow:hidden}
+.top h1{margin:0;font-size:96px;font-weight:900;color:var(--a);line-height:1.15;letter-spacing:1px;text-shadow:0 2px 0 #fff}
+.top h2{margin:.1em 0 .45em;font-size:30px;font-weight:900;color:#17233d;background:var(--gold);padding:.08em 1.3em;border-radius:99px}
+.top p{margin:.26em 0;font-size:16.5px;font-weight:700;line-height:1.8;color:#24304c;position:relative}
+.top p.w{color:var(--a);font-weight:900;font-size:20px;margin-top:.7em}
+.who{position:absolute;top:178mm;left:15mm;right:15mm;height:62mm;border-radius:8mm;background:#fff;border:1.6pt solid var(--b);display:flex;align-items:center;padding:0 9mm;gap:8mm}
+.who .nm{flex:1;text-align:center;border-inline-start:2pt dashed var(--b);padding-inline-start:8mm}
+.who .nm small{display:block;font-size:19px;font-weight:800;color:var(--a);margin-bottom:.2em}
+.who .nm b{display:block;font-size:44px;font-weight:900;color:#17233d;line-height:1.3;background:linear-gradient(transparent 62%,var(--gold) 62%,var(--gold) 92%,transparent 92%)}
+.who ul{list-style:none;margin:0;padding:0;flex:1.15;font-size:19px;font-weight:800;line-height:2;color:#24304c}
+.who li:before{content:"";display:inline-block;width:.55em;height:.55em;border-radius:50%;background:var(--b);margin-inline-end:.55em;box-shadow:0 0 0 2px var(--soft)}
+.soc{position:absolute;left:15mm;right:15mm;bottom:15mm;display:flex;flex-direction:column;gap:3.6mm}
+.row{display:flex;gap:3.6mm}
+.pill{flex:1;display:flex;align-items:center;gap:3mm;height:15mm;border-radius:99px;background:#fff;border:1.4pt solid var(--b);padding:0 2.6mm;font:800 19px "Vazirmatn",sans-serif;color:#17233d;direction:ltr;white-space:nowrap}
+.pill small{font-weight:700;font-size:14px;color:#55627f;margin-left:.3em}
+.pill.ph{justify-content:space-between;padding:0 6mm 0 3mm;font-size:31px;letter-spacing:1px;background:linear-gradient(90deg,var(--soft),#fff);color:var(--a)}
+.pill.ph .ic{display:flex;gap:2.4mm;align-items:center}
+.pill.ph .ic span{font:700 11px "Vazirmatn",sans-serif;color:#55627f;display:flex;flex-direction:column;align-items:center;gap:.3mm}
+</style></head><body><div class="c"><div class="fr"></div><div class="fr2"></div>
+<svg class="atom" viewBox="-100 -100 200 200" fill="none" stroke="var(--b)" stroke-width="1.1"><ellipse rx="92" ry="34"/><ellipse rx="92" ry="34" transform="rotate(60)"/><ellipse rx="92" ry="34" transform="rotate(120)"/><circle r="8" fill="var(--gold)" stroke="none"/><circle cx="92" r="5" fill="var(--a)" stroke="none"/><circle cx="-46" cy="-79.7" r="5" fill="var(--a)" stroke="none"/><circle cx="-46" cy="79.7" r="5" fill="var(--a)" stroke="none"/></svg>
+<svg class="atom2" viewBox="-100 -100 200 200" fill="none" stroke="var(--b)" stroke-width="1.2"><ellipse rx="92" ry="34"/><ellipse rx="92" ry="34" transform="rotate(60)"/><ellipse rx="92" ry="34" transform="rotate(120)"/><circle r="7" fill="var(--gold)" stroke="none"/></svg>
+<div class="top"><h1>فیزیا</h1><h2>@@GN@@</h2>@@P@@</div>
+<div class="who"><ul><li>ئامادەیی هەڵگوردی تێکەڵ</li><li>پەیمانگای (ژیوا)</li><li>پەیمانگای (میلان)</li></ul><div class="nm"><small>مامۆستا</small><b>م. ڕزگار سعید</b></div></div>
+<div class="soc"><div class="row"><div class="pill">@@FB@@ Rzgar Saeed</div><div class="pill">@@SN@@ Rzgar Saeed <small>(rzgarfizia)</small></div></div>
+<div class="row"><div class="pill ph"><span class="ic"><span>@@WA@@WhatsApp</span><span>@@TG@@Telegram</span><span>@@VB@@Viber</span></span><span>07502294301</span></div></div></div>
+</div></body></html>'''
 
+# ----------------------------------------------------------------------------------------------- contents page (page 2)
+TOC = '''<!doctype html><html lang="ckb" dir="rtl"><head><meta charset="utf-8"><style>
+@@BASE@@
+@page{size:A4;margin:16mm 11mm 15mm 11mm}
+.t{@@VARS@@;color:#17233d}
+.t h1{margin:0 0 3.5mm;text-align:center;font-size:34px;font-weight:900;color:var(--a);background:var(--soft);border:1.6pt solid var(--b);border-inline-start:8px solid var(--gold);border-inline-end:8px solid var(--gold);border-radius:14px;padding:.05em 0}
+.sec{margin:0 0 3.2mm;break-inside:avoid}
+.sh{display:flex;align-items:center;gap:3mm;font-size:19px;font-weight:900;padding:.1em .5em;background:var(--soft);border-radius:10px;border-inline-start:6px solid var(--b)}
+.bd{background:var(--a);color:#fff;border-radius:8px;padding:.0em .7em;white-space:nowrap;font-size:16px}
+.st{white-space:nowrap}
+.ls{margin:.2em 1.6em 0 0}
+.l{display:flex;align-items:baseline;gap:2mm;font-size:16.5px;font-weight:700;line-height:1.75}
+.l .n{color:var(--a);font-weight:900;white-space:nowrap}
+.dots{flex:1;border-bottom:1.6px dotted var(--b);height:.7em;min-width:10mm}
+.pn{font:800 15px "Vazirmatn",sans-serif;color:var(--a);min-width:8mm;text-align:left;direction:ltr}
+.sh .pn{font-size:17px}
+</style></head><body><div class="t"><h1>پێڕست</h1>@@ROWS@@</div></body></html>'''
+
+# ----------------------------------------------------------------------------------------------- page template: frame, header, footer
 TPL = '''<!doctype html><html lang="ckb" dir="rtl"><head><meta charset="utf-8"><style>
-@page{size:A4;margin:0}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-html,body{margin:0;padding:0;font-family:"S Jihad","Vazirmatn","Naskh",sans-serif}
-.pg{position:relative;width:210mm;height:297mm;overflow:hidden;break-after:page;background:linear-gradient(160deg,var(--sa),var(--sb) 60%,var(--sa))}
-.body{position:absolute;top:19mm;bottom:19mm;left:7mm;right:7mm;background:#fff;border-radius:6mm;z-index:1}
-.hd{position:absolute;top:5.5mm;left:7mm;right:7mm;height:10.5mm;border-radius:99px;background:#fff;display:flex;align-items:center;gap:3mm;padding:0 5mm;direction:rtl;z-index:2;font-weight:900;font-size:13.5px;color:var(--sa)}
-.hd .t{white-space:nowrap}.hd .m{color:var(--sb)}.hd .r{font-size:12px;color:#1b2240;font-weight:800}
-.hd .ln{flex:1;height:1.2px;background:var(--sb);opacity:.5}
-.ft{position:absolute;bottom:5.5mm;left:7mm;right:7mm;height:10.5mm;border-radius:99px;background:#fff;display:flex;align-items:center;justify-content:center;z-index:2;font-weight:900;font-size:13px;color:var(--sa)}
-.num{position:absolute;left:3mm;top:50%;transform:translateY(-50%);min-width:9mm;height:7.4mm;padding:0 3mm;border-radius:99px;background:var(--sb);color:#fff;font:800 14px "Vazirmatn",sans-serif;display:flex;align-items:center;justify-content:center}
+@@BASE@@
+.pg{@@VARS@@;position:relative;width:210mm;height:297mm;overflow:hidden;break-after:page;background:#fff}
+.pg:before{content:"";position:absolute;inset:0;background:radial-gradient(110mm 70mm at 100% 0,color-mix(in srgb,var(--b) 8%,transparent),transparent 70%),radial-gradient(110mm 70mm at 0 100%,color-mix(in srgb,var(--gold) 10%,transparent),transparent 70%)}
+.f1{position:absolute;inset:4.5mm;border:1.3pt solid var(--b);border-radius:2.6mm}
+.f2{position:absolute;inset:5.8mm;border:.45pt solid var(--a);border-radius:1.6mm}
+.hd{position:absolute;top:7.2mm;left:8.5mm;right:8.5mm;height:6.2mm;display:flex;align-items:center;gap:3mm;direction:rtl;font-weight:900;font-size:12.5px;color:var(--a);border-bottom:1.1pt solid var(--b);padding-bottom:.6mm}
+.hd .t{white-space:nowrap}.hd .m{color:#17233d;white-space:nowrap}.hd .sp{flex:1}.hd .r{font-size:11.5px;color:#55627f;font-weight:800;white-space:nowrap}
+.hd .bd{background:var(--gold);color:#17233d;border-radius:99px;padding:0 .8em;font-size:11.5px}
+.ft{position:absolute;bottom:7mm;left:8.5mm;right:8.5mm;height:6.2mm;border-top:1.1pt solid var(--b);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;color:var(--a);padding-top:.4mm}
+.num{position:absolute;left:0;top:50%;transform:translateY(-44%);min-width:8mm;height:6mm;padding:0 2.4mm;border-radius:99px;background:var(--a);color:#fff;font:800 12.5px "Vazirmatn",sans-serif;display:flex;align-items:center;justify-content:center}
+.dm{position:absolute;top:50%;width:1.7mm;height:1.7mm;background:var(--gold);transform:translateY(-50%) rotate(45deg)}
 </style></head><body>@@PAGES@@</body></html>'''
 
+def page_html(no, mid):
+    return (f'<div class="pg"><div class="f1"></div><div class="f2"></div>'
+            f'<div class="hd"><span class="t">فیزیا : {GN}</span><span class="sp"></span>{mid}<span class="sp"></span><span class="r">ئامادەکردنی م. ڕزگار سعید</span></div>'
+            f'<div class="ft">{FT}<span class="num">{no}</span></div></div>')
 
-# grade 11: a different inner design -- white paper, a double frame (navy + gold) with corner diamonds, a text header with a double rule,
-# a thumb-index tab on the outer edge, and a footer rule with a round page-number seal
-TPL11 = '''<!doctype html><html lang="ckb" dir="rtl"><head><meta charset="utf-8"><style>
-@page{size:A4;margin:0}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-html,body{margin:0;padding:0;font-family:"S Jihad","Vazirmatn","Naskh",sans-serif}
-.pg{position:relative;width:210mm;height:297mm;overflow:hidden;break-after:page;background:#fffdf8}
-.pg:before{content:"";position:absolute;inset:0;background:radial-gradient(120mm 80mm at 100% 0,color-mix(in srgb,var(--sb) 9%,transparent),transparent 70%),radial-gradient(120mm 80mm at 0 100%,color-mix(in srgb,#c9a227 12%,transparent),transparent 70%)}
-.f1{position:absolute;inset:8mm;border:1.6pt solid var(--sa);border-radius:2.2mm}
-.f2{position:absolute;inset:10.2mm;border:.5pt solid #c9a227;border-radius:1.2mm}
-.cn{position:absolute;width:4.4mm;height:4.4mm;background:#c9a227;transform:rotate(45deg);border:1pt solid #fffdf8;outline:1pt solid var(--sa)}
-.cn.a{top:5.8mm;left:5.8mm}.cn.b{top:5.8mm;right:5.8mm}.cn.c{bottom:5.8mm;left:5.8mm}.cn.d{bottom:5.8mm;right:5.8mm}
-.hd{position:absolute;top:13.5mm;left:16mm;right:16mm;height:11mm;display:flex;align-items:center;gap:3.5mm;direction:rtl;font-weight:900;color:var(--sa);font-size:14px}
-.hd .sn{height:8mm;min-width:8mm;padding:0 3mm;border-radius:99px;background:var(--sa);color:#ffd96a;display:flex;align-items:center;justify-content:center;font-size:13px}
-.hd .t{white-space:nowrap}.hd .m{color:var(--sb)}.hd .r{font-size:11.5px;color:#5b6477;font-weight:800}
-.hd .sp{flex:1}
-.hr1{position:absolute;top:25.6mm;left:16mm;right:16mm;height:1.6pt;background:var(--sa)}
-.hr2{position:absolute;top:26.9mm;left:16mm;right:16mm;height:.5pt;background:#c9a227}
-.tab{position:absolute;right:0;top:92mm;width:6.4mm;height:112mm;background:linear-gradient(90deg,var(--sb),var(--sa));border-radius:2mm 0 0 2mm;display:flex;align-items:center;justify-content:center;overflow:hidden}
-.tab span{writing-mode:vertical-rl;transform:rotate(180deg);color:#fff;font-weight:900;font-size:11.5px;letter-spacing:.2px;white-space:nowrap}
-.fr1{position:absolute;bottom:25.6mm;left:16mm;right:16mm;height:.5pt;background:#c9a227}
-.fr2{position:absolute;bottom:24.3mm;left:16mm;right:16mm;height:1.6pt;background:var(--sa)}
-.ft{position:absolute;bottom:11.6mm;left:16mm;right:16mm;height:7.6mm;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12.5px;color:var(--sa)}
-.seal{position:absolute;left:50%;bottom:20.4mm;transform:translateX(-50%);width:11mm;height:11mm;border-radius:50%;background:var(--sa);box-shadow:0 0 0 1.2mm #fffdf8,0 0 0 1.7mm #c9a227;color:#ffd96a;font:900 15px "Vazirmatn",sans-serif;display:flex;align-items:center;justify-content:center;z-index:3}
-</style></head><body>@@PAGES@@</body></html>'''
+def fill(t, **kw):
+    t = t.replace('@@BASE@@', BASECSS).replace('@@VARS@@', VARS)
+    for k, v in kw.items(): t = t.replace(f'@@{k}@@', v)
+    return t
+
+async def render_pdf(br, htmlfile, pdffile, wait=500, **kw):
+    pg = await br.new_page()
+    await pg.goto(f'{BASE}/export/tmp/{os.path.basename(htmlfile)}'); await pg.wait_for_timeout(wait)
+    await pg.pdf(path=pdffile, width='210mm', height='297mm', print_background=True, prefer_css_page_size=True)
+    await pg.close()
+
+def marker_pages(pdf, n_les):
+    """page index (0-based, inside this pdf) of every lesson: found through the invisible text markers"""
+    r = subprocess.run(['pdftotext', '-layout', pdf, '-'], capture_output=True, text=True).stdout.split('\f')
+    pos = {}
+    for i, t in enumerate(r):
+        for m in re.finditer(r'zqL(\d+)zq', t):
+            pos.setdefault(int(m.group(1)), i)
+    return pos
+
 async def main():
     async with async_playwright() as p:
         br = await p.chromium.launch()
@@ -104,49 +186,58 @@ async def main():
             n = len(PdfReader(f).pages)
             parts.append((sid, f, n))
             print(sid, n, 'pages', errs[:3])
-        cv = f'{HERE}/tmp/cover_{TAG}.html'
-        open(cv, 'w').write(COVER.replace('@@GN@@', GN).replace('@@P@@', ''.join(f'<p>{html.escape(t)}</p>' for t in INTRO[grade]) + '<p class="w">بەهیوای سەرکەوتن...</p>'))
-        pg = await br.new_page()
-        await pg.goto(f'{BASE}/export/tmp/cover_{TAG}.html'); await pg.wait_for_timeout(600)
-        cf = f'{HERE}/out/_cover_{TAG}.pdf'
-        await pg.pdf(path=cf, width='210mm', height='297mm', print_background=True, prefer_css_page_size=True)
-        await pg.close()
-        pages = []
-        no = 1
+        whole = not NOCOVER
+        first_no = 3 if whole else 1                          # page 1 = cover, page 2 = contents
+        # ---- page numbers of the parts and the lessons (for the contents page)
+        starts, rows = {}, []
+        no = first_no
         for sid, f, n in parts:
-            th = THEME['g11' if grade == '11' else sid]
-            k = html.escape(kick_of(sid))
+            starts[sid] = no
+            les = lessons_of(sid)
+            mp = marker_pages(f, len(les)) if whole else {}
+            kick, sub = kick_of(sid)
+            rows.append((sid, kick, sub, no, [(num, title, no + mp.get(i, 0)) for i, (num, title) in enumerate(les)]))
+            no += n
+        pages_cover = []
+        if whole:
+            lines = []
+            for sid, kick, sub, pn, ls in rows:
+                lines.append(f'<div class="sec"><div class="sh"><span class="bd">{html.escape(kick)}</span><span class="st">{html.escape(sub)}</span><i class="dots"></i><span class="pn">{pn}</span></div><div class="ls">' +
+                             ''.join(f'<div class="l"><span class="n">{("بەندی <bdi dir=ltr>(" + num + ")</bdi>") if num else ""}</span><span>{html.escape(title)}</span><i class="dots"></i><span class="pn">{pg}</span></div>' for num, title, pg in ls) + '</div></div>')
+            open(f'{HERE}/tmp/toc_{TAG}.html', 'w').write(fill(TOC, ROWS=''.join(lines)))
+            await render_pdf(br, f'toc_{TAG}.html', f'{HERE}/out/_toc_{TAG}.pdf')
+            cv = fill(COVER, GN=GN, P=''.join(f'<p>{html.escape(t)}</p>' for t in INTRO[grade]) + '<p class="w">بەهیوای سەرکەوتن...</p>',
+                      FB=ico('fb', 40), SN=ico('sn', 40), WA=ico('wa', 40), TG=ico('tg', 40), VB=ico('vb', 40))
+            open(f'{HERE}/tmp/cover_{TAG}.html', 'w').write(cv)
+            await render_pdf(br, f'cover_{TAG}.html', f'{HERE}/out/_cover_{TAG}.pdf', 700)
+            os.system(f'pdftoppm -r 150 -png -singlefile "{HERE}/out/_cover_{TAG}.pdf" "{HERE}/out/cover_{grade}"')   # the same cover as an image for the Word book
+        pages = []
+        if whole:
+            pages.append(page_html(2, '<span class="m">پێڕست</span>'))
+        no = first_no
+        for sid, f, n in parts:
+            kick, sub = kick_of(sid)
+            mid = f'<span class="bd">{html.escape(kick)}</span><span class="m">{html.escape(sub)}</span>'
             for _ in range(n):
-                if grade == '11':
-                    pages.append(f'<div class="pg" style="--sa:{th[0]};--sb:{th[1]}"><div class="f1"></div><div class="f2"></div><i class="cn a"></i><i class="cn b"></i><i class="cn c"></i><i class="cn d"></i>'
-                                 f'<div class="hd"><span class="sn">{SN.get(sid, "")}</span><span class="t">فیزیا : {GN}</span><span class="sp"></span><span class="r t">ئامادەکردنی م. ڕزگار سعید</span></div><div class="hr1"></div><div class="hr2"></div>'
-                                 f'<div class="tab"><span>{k}</span></div><div class="fr1"></div><div class="fr2"></div><div class="ft">{FT[grade]}</div><div class="seal">{no}</div></div>')
-                else:
-                    pages.append(f'<div class="pg" style="--sa:{th[0]};--sb:{th[1]}"><div class="hd"><span class="t">فیزیا : {GN}</span><span class="m t">|| {k}</span><span class="ln"></span><span class="r t">ئامادەکردنی م. ڕزگار سعید</span></div>'
-                                 f'<div class="body"></div><div class="ft">{FT[grade]}<span class="num">{no}</span></div></div>')
-                no += 1
-        tp = f'{HERE}/tmp/tpl_{TAG}.html'
-        open(tp, 'w').write((TPL11 if grade == '11' else TPL).replace('@@PAGES@@', ''.join(pages)))
-        pg = await br.new_page()
-        await pg.goto(f'{BASE}/export/tmp/tpl_{TAG}.html')
-        await pg.wait_for_timeout(800)
-        tf = f'{HERE}/out/_tpl_{TAG}.pdf'
-        await pg.pdf(path=tf, width='210mm', height='297mm', print_background=True, prefer_css_page_size=True)
+                pages.append(page_html(no, mid)); no += 1
+        open(f'{HERE}/tmp/tpl_{TAG}.html', 'w').write(fill(TPL, PAGES=''.join(pages)))
+        await render_pdf(br, f'tpl_{TAG}.html', f'{HERE}/out/_tpl_{TAG}.pdf', 800)
         await br.close()
-    T = PdfReader(tf)
+    T = PdfReader(f'{HERE}/out/_tpl_{TAG}.pdf')
     w = PdfWriter()
-    if not NOCOVER:
-        for cp in PdfReader(cf).pages: w.add_page(cp)
-    i = 0
+    ti = 0
+    if whole:
+        for cp in PdfReader(f'{HERE}/out/_cover_{TAG}.pdf').pages: w.add_page(cp)
+        tp = T.pages[0]; tp.merge_page(PdfReader(f'{HERE}/out/_toc_{TAG}.pdf').pages[0]); w.add_page(tp); ti = 1
     for sid, f, n in parts:
         C = PdfReader(f)
         for k in range(n):
-            tpl = T.pages[i]
+            tpl = T.pages[ti]
             tpl.merge_page(C.pages[k])
             w.add_page(tpl)
-            i += 1
+            ti += 1
     w.compress_identical_objects(remove_identicals=True, remove_orphans=True)
     w.write(out + '.tmp')
     os.system(f'qpdf --object-streams=generate --compress-streams=y --recompress-flate --compression-level=9 "{out}.tmp" "{out}" && rm -f "{out}.tmp"')
-    print('written', out, i, 'pages')
+    print('written', out, len(PdfReader(out).pages), 'pages')
 asyncio.run(main())

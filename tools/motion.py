@@ -18,7 +18,28 @@ def auto_vectors(sc):
             dx, dy = best['x1'] - j['x1'], best['y1'] - j['y1']
             if math.hypot(dx, dy) > 25: j['fr'] = [round(dx, 1), round(dy, 1)]
 
-RECIPES = {}
+def glide(sc, idxs, fr, a=.05, b=.78, st=None):
+    """the pieces of an object glide to their place over most of the step (they start displaced by fr)"""
+    for i in idxs:
+        it = sc['items'][i]
+        it['fr'] = [fr[0], fr[1]]; it['a'] = a; it['b'] = b
+        if st is not None: it['st'] = st
+
+def enter_first(sc, idxs, fr):
+    """a new first step: the object (item indexes) drives / walks in; everything that was revealed later moves one step on"""
+    for it in sc['items']:
+        if it.get('st'): it['st'] += 1
+    glide(sc, idxs, fr, st=1)
+    sc['n'] = sc.get('n', 0) + 1
+
+def r_plane_truck(sc):            # k2-0138: a plane flies up along the slope while a truck drives along the ground
+    glide(sc, [11, 12, 13, 14], [-190, 0], st=1)
+    glide(sc, [4, 5, 6, 7, 8], [-282, 102])
+
+def r_figure_in(sc):              # k2-0276 / 0277: the jumper / runner comes in from the left, then the velocity arrows grow
+    enter_first(sc, range(1, 9), [-170, 0])
+
+RECIPES = {'k2-0138': r_plane_truck, 'k2-0276': r_figure_in, 'k2-0277': r_figure_in}
 
 def walk(blocks):
     for b in blocks:

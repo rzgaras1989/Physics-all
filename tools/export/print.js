@@ -2,15 +2,13 @@ import { renderBlocks } from '/physics-all/assets/js/render.js';
 import { animFontsReady } from '/physics-all/assets/js/anim.js';
 const q = new URLSearchParams(location.search);
 const sec = q.get('sec') || 's1', grade = q.get('grade') || '10';
-const THEME = {                                   // one colour family for every part of the book
-  s1: ['#13306d', '#2f6fbf', '#e8f0fc'], s2: ['#0d4a47', '#1f9a8a', '#e3f5f2'], s3: ['#35541a', '#6b9a3a', '#eef5e2'],
-  s4: ['#7a3a0c', '#d9782b', '#fdf0e3'], s5: ['#47196b', '#8a4fc4', '#f2e9fb'], s6: ['#0c3d6b', '#2a8fd0', '#e4f2fb'], s7: ['#6b1130', '#c23b62', '#fbe8ee'],
-  g11: ['#0f2a4a', '#1f6f8b', '#eaf2f6'],
+const THEME = {                                   // light colours (print well): [accent text, accent line, soft tint]; one family per grade
+  '10': ['#2a74b8', '#4aa3df', '#e3f1fb'],
+  '11': ['#1f8a5b', '#3dbb85', '#def4e9'],
 };
 const d = await (await fetch(`/export/data/${grade === '11' ? 'g11_' : ''}${sec}.json`)).json();
-const th = THEME[grade === '11' ? 'g11' : sec] || THEME.s1;
+const th = THEME[grade] || THEME['10'];
 const root = document.documentElement;
-if (grade === '11') { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/export/print11.css'; document.head.appendChild(l); await new Promise((r) => { l.onload = l.onerror = r; }); }
 root.style.setProperty('--hd-a', th[0]); root.style.setProperty('--hd-b', th[1]); root.style.setProperty('--hd-soft', th[2]);
 root.style.setProperty('--hd-ink', th[0]); root.style.setProperty('--sec-a', th[0]); root.style.setProperty('--sec-b', th[1]);
 const txt = (h) => (h || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').replace(/ـ+/g, '').trim();
@@ -32,4 +30,6 @@ document.querySelectorAll('img').forEach((i) => { i.loading = 'eager'; i.decodin
 await Promise.all([...document.images].map((i) => i.complete ? 0 : new Promise((r) => { i.onload = i.onerror = r; })));
 await new Promise((r) => setTimeout(r, 600));
 document.querySelectorAll('.b-sol').forEach((s) => { if (s.offsetHeight < 300) s.classList.add('keep'); });
+// invisible markers (found again in the PDF text) tell build_pdf.py on which page every lesson begins
+[...document.querySelectorAll('.b-h.lv1')].forEach((h, i) => h.insertAdjacentHTML('afterbegin', `<span class="mk">zqL${from + i}zq</span>`));
 window.READY = 1;

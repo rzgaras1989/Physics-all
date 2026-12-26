@@ -203,12 +203,28 @@ function slab(g, o, it) {                                     // a block of wate
   g.restore();
 }
 function poly(g, o, it, alpha) {
-  const P = it.p; g.save(); g.globalAlpha = alpha; g.lineJoin = 'round';
-  g.beginPath(); g.moveTo(P[0], P[1]); for (let i = 2; i < P.length; i += 2) g.lineTo(P[i], P[i + 1]); if (it.z) g.closePath();
+  const P = it.p, [L, seg] = polyLen(P);
+  const dr = isTrace(it, L);
+  g.save(); g.globalAlpha = dr ? 1 : alpha; g.lineJoin = 'round'; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(P[0], P[1]);
+  let hx = P[0], hy = P[1];
+  if (dr) {                                                       // a curve (graph, path, field line) is drawn from its start, a pen dot runs in front of it
+    const reveal = L * alpha; let acc = 0;
+    for (let i = 0; i < seg.length; i++) {
+      const x1 = P[i * 2], y1 = P[i * 2 + 1], x2 = P[i * 2 + 2], y2 = P[i * 2 + 3];
+      if (acc + seg[i] <= reveal + 1e-6) { g.lineTo(x2, y2); hx = x2; hy = y2; acc += seg[i]; }
+      else { const t = seg[i] ? (reveal - acc) / seg[i] : 0; if (t > 0) { hx = x1 + (x2 - x1) * t; hy = y1 + (y2 - y1) * t; g.lineTo(hx, hy); } break; }
+    }
+  } else { for (let i = 2; i < P.length; i += 2) g.lineTo(P[i], P[i + 1]); if (it.z) g.closePath(); }
   if (it.f) { g.fillStyle = col(o, it.f); g.fill(); }
-  if (it.c !== 0) { g.strokeStyle = col(o, it.c); g.lineWidth = (it.w || 3) * LK; g.setLineDash(it.d ? it.d.map((v) => v * LK) : []); g.stroke(); }
+  if (it.c !== 0) { g.strokeStyle = col(o, it.c); g.lineWidth = (it.w || 3) * LK; g.setLineDash(it.d ? it.d.map((v) => v * LK) : []); g.stroke(); g.setLineDash([]); }
+  if (dr && alpha > .01 && alpha < .995 && it.c !== 0) {
+    g.fillStyle = col(o, it.c); g.strokeStyle = '#fff'; g.lineWidth = 2.6 * LK;
+    g.beginPath(); g.arc(hx, hy, 7.5, 0, TAU); g.fill(); g.stroke();
+  }
   g.restore();
 }
+function isTrace(it, L) { return !!it.st && !it.z && !it.f && it.c !== 0 && it.dr !== 0 && (L === undefined ? polyLen(it.p)[0] : L) > 50; }
 function badge(g, o, it, alpha) {                             // the number of a ray in a small coloured disc
   const c = col(o, it.c || 'ray');
   g.save(); g.globalAlpha = alpha; g.fillStyle = c; g.beginPath(); g.arc(it.x, it.y, 14, 0, TAU); g.fill();
@@ -495,9 +511,10 @@ export function drawScene(sc, g, o, tm) {
       const pk = clamp((u - T0 - (it.st - 1) * D) / D, 0, 1);
       const isRay = it.k === 'ray';
       const isArr = it.k === 'ar' || it.k === 'dm';
-      const a = it.a ?? (isRay ? 0 : isArr ? .04 : .74), b = it.b ?? (isRay ? .78 : isArr ? .6 : .92);
+      const isTr = it.k === 'pl' && isTrace(it);
+      const a = it.a ?? (isRay ? 0 : isTr ? .03 : isArr ? .04 : .74), b = it.b ?? (isRay ? .78 : isTr ? .8 : isArr ? .6 : .92);
       p = clamp((pk - a) / (b - a), 0, 1);
-      if (!isRay) p = ss(p);
+      if (!isRay && !isTr) p = ss(p);
     }
     if (p <= 0) continue;
     if (it.fr) {                                                  // the item flies in: it starts displaced by `fr` and glides to its place while it appears

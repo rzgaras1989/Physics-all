@@ -19,12 +19,11 @@ W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 M_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/math'
 FONT = '47_Sarchia_Jihad'
 MFONT = 'Cambria Math'
-BASE = 13  # pt
-THEME = {'s1': ('13306d', '2f6fbf', 'e8f0fc'), 's2': ('0d4a47', '1f9a8a', 'e3f5f2'), 's3': ('35541a', '6b9a3a', 'eef5e2'),
-         's4': ('7a3a0c', 'd9782b', 'fdf0e3'), 's5': ('47196b', '8a4fc4', 'f2e9fb'), 's6': ('0c3d6b', '2a8fd0', 'e4f2fb'),
-         's7': ('6b1130', 'c23b62', 'fbe8ee'), 'g11': ('0f2a4a', '1f6f8b', 'eaf2f6')}
-GOLD = 'C9A227'; GOLD2 = 'FFD96A'
-FT = {'10': 'ئامادەیی هەڵگوردی تێکەڵ ...... پەیمانگای (ژیوا) ...... پەیمانگای (میلان)', '11': 'ئامادەیی هەڵگوردی تێکەڵ ...... پەیمانگای (ژیوا) ...... پەیمانگای (وانیار)'}
+BASE = 10  # pt
+# light colours only (dark fills print badly) -- one family per grade: (accent text, accent line, soft tint)
+PAL = {'10': ('2A74B8', '4AA3DF', 'E3F1FB'), '11': ('1F8A5B', '3DBB85', 'DEF4E9')}
+GOLD = 'F2B632'; GOLD2 = 'F2B632'
+FT = 'ئامادەیی هەڵگوردی تێکەڵ ...... پەیمانگای (ژیوا) ...... پەیمانگای (میلان)'   # both grades; «وانیار» no longer exists
 SECNAME = {'s1': 'بەشی یەکەم', 's2': 'بەشی دووەم', 's3': 'بەشی سێیەم', 's4': 'بەشی چوارەم', 's5': 'بەشی پێنجەم', 's6': 'بەشی شەشەم', 's7': 'بەشی حەوتەم'}
 GNAME = {'10': 'پۆلی دەیەمی زانستی', '11': 'پۆلی یازدەیەمی زانستی'}
 ARAB = re.compile(r'[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]')
@@ -34,14 +33,16 @@ grade = args.pop(0)
 out = None
 if '--out' in args:
     i = args.index('--out'); out = args[i + 1]; del args[i:i + 2]
-RFROM, RTO, NOCOVER = 0, None, False
+RFROM, RTO, NOCOVER, PAGES = 0, None, False, None
 if '--from' in args:
     i = args.index('--from'); RFROM = int(args[i + 1]); del args[i:i + 2]
 if '--to' in args:
     i = args.index('--to'); RTO = int(args[i + 1]); del args[i:i + 2]
+if '--pages' in args:
+    i = args.index('--pages'); PAGES = args[i + 1]; del args[i:i + 2]
 if '--nocover' in args:
     args.remove('--nocover'); NOCOVER = True
-secs = args or [f's{i}' for i in range(1, 8)]
+secs = args or ([f'k{i}' for i in range(1, 9)] if grade == '11' else [f's{i}' for i in range(1, 8)])
 out = out or f'{HERE}/out/physics_grade{grade}.docx'
 
 
@@ -90,7 +91,7 @@ set_fonts(st.element.get_or_add_rPr())
 rp = st.element.get_or_add_rPr()
 rp.append(el('w:szCs', val=BASE * 2))
 pf = st.paragraph_format
-pf.space_after = Pt(3); pf.space_before = Pt(0); pf.line_spacing = 1.3
+pf.space_after = Pt(1.5); pf.space_before = Pt(0); pf.line_spacing = 1.15
 # default paragraph properties: right-to-left
 ppd = st.element.get_or_add_pPr(); ppd.append(el('w:bidi'))
 # document defaults for complex script language
@@ -355,45 +356,39 @@ def do_eq(b, cont, ctx):
 def do_h(b, cont, ctx):
     lv = b.get('lv', 1)
     th = ctx.th
-    p = new_par(cont, ctx, align='c' if b.get('a') == 'c' else None, keep_next=True, keep_lines=True, before=10 if lv == 1 else 8, after=6)
+    p = new_par(cont, ctx, align='c' if b.get('a') == 'c' else None, keep_next=True, keep_lines=True, before=7 if lv == 1 else 5, after=3)
     ppr = p._p.get_or_add_pPr()
-    g11 = grade == '11'
-    if lv == 1:
-        if ctx.newpage: p.paragraph_format.page_break_before = True
-        shade(ppr, th[0])
+    if lv == 1:                                        # light tinted bar: accent frame, gold end
+        shade(ppr, th[2])
         pb = el('w:pBdr')
-        if g11:                                        # ribbon: navy bar, gold rules above and below
-            pb.append(el('w:top', val='single', sz=6, space=3, color=GOLD))
-            pb.append(el('w:left', val='single', sz=48, space=4, color=GOLD))
-            pb.append(el('w:bottom', val='single', sz=24, space=3, color=GOLD))
-            pb.append(el('w:right', val='single', sz=48, space=4, color=GOLD))
-        else:
-            for side in ('top', 'left', 'bottom', 'right'):
-                pb.append(el('w:' + side, val='single', sz=10, space=4, color=th[1]))
+        pb.append(el('w:top', val='single', sz=10, space=2, color=th[1]))
+        pb.append(el('w:left', val='single', sz=10, space=4, color=th[1]))
+        pb.append(el('w:bottom', val='single', sz=10, space=2, color=th[1]))
+        pb.append(el('w:right', val='single', sz=36, space=4, color=GOLD))
         ppr.append(pb)
-        st = {'color': GOLD2 if g11 else 'FFFFFF', 'bold': True, 'size': BASE + 3}
+        st = {'color': th[0], 'bold': True, 'size': BASE + 2}
     elif lv == 2:
         pb = el('w:pBdr')
-        if g11:
-            pb.append(el('w:bottom', val='double', sz=6, space=2, color=GOLD))
-            pb.append(el('w:right', val='single', sz=36, space=6, color=th[1]))
-            pb.append(el('w:left', val='single', sz=36, space=6, color=th[1]))
-        else:
-            pb.append(el('w:bottom', val='single', sz=12, space=2, color=th[1]))
+        pb.append(el('w:bottom', val='single', sz=8, space=1, color=th[1]))
+        pb.append(el('w:right', val='single', sz=30, space=4, color=th[1]))
         ppr.append(pb)
         shade(ppr, th[2])
-        st = {'color': th[0], 'bold': True, 'size': BASE + 1.5}
+        st = {'color': th[0], 'bold': True, 'size': BASE + 1}
     else:
-        if g11:
-            pb = el('w:pBdr'); pb.append(el('w:bottom', val='dotted', sz=8, space=1, color=GOLD)); ppr.append(pb)
-        st = {'color': th[1], 'bold': True, 'size': BASE + 0.5}
+        st = {'color': th[0], 'bold': True, 'size': BASE + 0.3}
     # heading paragraphs keep their own colours only on level 3
     sav = ctx.ink
-    ctx.force_color = None if lv == 1 else (th[0] if lv == 2 else th[1])
+    ctx.force_color = None if lv == 1 else th[0]
     ctx.ink = 'x' if lv != 3 else None   # truthy: ignore span colours (.c) inside lv1/lv2 headings (white / dark ink)
+    bm = None
+    if lv == 1:
+        ctx.lesson_no = getattr(ctx, 'lesson_no', -1) + 1
+        bm = f'les_{ctx.sec}_{ctx.lesson_no}'
+        BMID[0] += 1
+        p._p.append(el('w:bookmarkStart', id=BMID[0], name=bm))
     inline(p, frag(b['h']), st, ctx)
+    if bm: p._p.append(el('w:bookmarkEnd', id=BMID[0]))
     ctx.ink = sav; ctx.force_color = None
-    ctx.newpage = True
     # ppr child order (shd/pBdr must precede spacing etc.) -> sort
     order = ['keepNext', 'keepLines', 'pageBreakBefore', 'pBdr', 'shd', 'bidi', 'spacing', 'ind', 'jc']
     kids = list(ppr)
@@ -578,7 +573,7 @@ def do_pic(bid, cont, ctx, align='c', maxw=None):
     f = optimise(bid)
     im = Image.open(f0)
     wpx, hpx = im.size
-    wcm = wpx / 2.5 * 0.75 / 72 * 2.54 * 1.0   # css px -> cm at 96dpi
+    wcm = wpx / 2.5 * 0.75 / 72 * 2.54 * 0.66   # css px -> cm at 96dpi, figures a little smaller (compact book)
     wcm = min(wcm, (maxw or ctx.width_cm), ctx.width_cm)
     hcm = wcm * hpx / wpx
     maxh = 19.5
@@ -623,9 +618,7 @@ def set_borders(sec, color):
     for e in sp.findall(qn('w:pgBorders')): sp.remove(e)
     pb = el('w:pgBorders', offsetFrom='page')
     for side in ('top', 'left', 'bottom', 'right'):
-        if grade == '11': pb.append(el('w:' + side, val='double', sz=12, space=24, color=color))
-        else: pb.append(el('w:' + side, val='single', sz=36, space=20, color=color))
-    # pgBorders must come after pgMar
+        pb.append(el('w:' + side, val='double', sz=8, space=14, color=color))
     mar = sp.find(qn('w:pgMar'))
     mar.addnext(pb)
 
@@ -646,7 +639,8 @@ def field(p, instr, **kw):
     run_with(el('w:fldChar', fldCharType='end'))
 
 
-def furniture11(sec, sid, th, kick):
+def furniture(sec, sid, th, kick, sub='', title=None):
+    """the same header / footer / frame on both grades (only the colours differ)"""
     sec.header.is_linked_to_previous = False
     sec.footer.is_linked_to_previous = False
     hp = sec.header.paragraphs[0]
@@ -654,66 +648,33 @@ def furniture11(sec, sid, th, kick):
     for r in list(hp.runs): r._r.getparent().remove(r._r)
     ppr = hp._p.get_or_add_pPr()
     if ppr.find(qn('w:bidi')) is None: ppr.append(el('w:bidi'))
-    pb = el('w:pBdr'); pb.append(el('w:bottom', val='thinThickSmallGap', sz=18, space=4, color=th[0])); ppr.append(pb)
+    pb = el('w:pBdr'); pb.append(el('w:bottom', val='single', sz=10, space=2, color=th[1])); ppr.append(pb)
     hp.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    hp.paragraph_format.space_after = Pt(2)
-    add_run(hp, f'فیزیا : {GNAME[grade]}', color=th[0], bold=True, size=BASE)
-    add_run(hp, '   ◆   ', color=GOLD, bold=True, size=BASE - 3)
-    add_run(hp, kick, color=th[1], bold=True, size=BASE)
-    add_run(hp, '   ◆   ', color=GOLD, bold=True, size=BASE - 3)
-    add_run(hp, 'ئامادەکردنی م. ڕزگار سعید', color='5B6477', bold=True, size=BASE - 2)
+    hp.paragraph_format.space_after = Pt(0)
+    add_run(hp, f'فیزیا : {GNAME[grade]}', color=th[0], bold=True, size=BASE - 1)
+    add_run(hp, '   ◆   ', color=GOLD, bold=True, size=BASE - 4)
+    add_run(hp, title or (kick + ('  ' + sub if sub else '')), color='17233D', bold=True, size=BASE - 1)
+    add_run(hp, '   ◆   ', color=GOLD, bold=True, size=BASE - 4)
+    add_run(hp, 'ئامادەکردنی م. ڕزگار سعید', color='55627F', bold=True, size=BASE - 2)
     fp = sec.footer.paragraphs[0]
     for p in list(sec.footer.paragraphs)[1:]: p._p.getparent().remove(p._p)
     for r in list(fp.runs): r._r.getparent().remove(r._r)
     fpr = fp._p.get_or_add_pPr()
     if fpr.find(qn('w:bidi')) is None: fpr.append(el('w:bidi'))
-    pb = el('w:pBdr'); pb.append(el('w:top', val='thickThinSmallGap', sz=18, space=4, color=th[0])); fpr.append(pb)
-    fp.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    fp.paragraph_format.space_before = Pt(2)
-    add_run(fp, '◆  ', color=GOLD, bold=True, size=BASE - 3)
-    field(fp, 'PAGE', color=th[0], sz=28)
-    add_run(fp, '  ◆     ', color=GOLD, bold=True, size=BASE - 3)
-    add_run(fp, FT[grade], color=th[0], bold=True, size=BASE - 1.5)
-    set_borders(sec, th[0])
-
-
-def furniture(sec, sid, th, kick):
-    if grade == '11': return furniture11(sec, sid, th, kick)
-    sec.header.is_linked_to_previous = False
-    sec.footer.is_linked_to_previous = False
-    h = sec.header
-    for p in list(h.paragraphs)[1:]: p._p.getparent().remove(p._p)
-    hp = h.paragraphs[0]
-    for r in list(hp.runs): r._r.getparent().remove(r._r)
-    ppr = hp._p.get_or_add_pPr()
-    if ppr.find(qn('w:bidi')) is None: ppr.append(el('w:bidi'))
-    shade(ppr, th[0])
-    hp.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    hp.paragraph_format.space_after = Pt(0)
-    add_run(hp, f'فیزیا : {GNAME[grade]}', color='FFFFFF', bold=True, size=BASE)
-    add_run(hp, '   ||   ', color='FFCF3F', bold=True, size=BASE)
-    add_run(hp, SECNAME.get(sid, kick) if grade == '10' else kick, color='FFCF3F', bold=True, size=BASE)
-    add_run(hp, '   ||   ', color='FFCF3F', bold=True, size=BASE)
-    add_run(hp, 'ئامادەکردنی م. ڕزگار سعید', color='FFFFFF', bold=True, size=BASE - 1)
-    f = sec.footer
-    fp = f.paragraphs[0]
-    for r in list(fp.runs): r._r.getparent().remove(r._r)
-    fpr = fp._p.get_or_add_pPr()
-    if fpr.find(qn('w:bidi')) is None: fpr.append(el('w:bidi'))
-    shade(fpr, th[0])
+    pb = el('w:pBdr'); pb.append(el('w:top', val='single', sz=10, space=2, color=th[1])); fpr.append(pb)
     fp.alignment = WD_ALIGN_PARAGRAPH.CENTER
     fp.paragraph_format.space_before = Pt(0)
-    add_run(fp, FT[grade], color='FFFFFF', bold=True, size=BASE - 1)
-    add_run(fp, '      ', color='FFFFFF')
-    field(fp, 'PAGE', color='FFCF3F', sz=28)
+    field(fp, 'PAGE', color=th[0], sz=24)
+    add_run(fp, '   ◆   ', color=GOLD, bold=True, size=BASE - 4)
+    add_run(fp, FT, color=th[0], bold=True, size=BASE - 2)
     set_borders(sec, th[1])
 
 
 def page_setup(sec):
     sec.page_width = Mm(210); sec.page_height = Mm(297)
-    sec.top_margin = Mm(30); sec.bottom_margin = Mm(28)
-    sec.left_margin = Mm(20); sec.right_margin = Mm(20)
-    sec.header_distance = Mm(14); sec.footer_distance = Mm(12)
+    sec.top_margin = Mm(17.5); sec.bottom_margin = Mm(15.5)
+    sec.left_margin = Mm(9.5); sec.right_margin = Mm(9.5)
+    sec.header_distance = Mm(8); sec.footer_distance = Mm(7)
 
 
 PPR = 'pStyle keepNext keepLines pageBreakBefore framePr widowControl numPr suppressLineNumbers pBdr shd tabs suppressAutoHyphens kinsoku wordWrap overflowPunct topLinePunct autoSpaceDE autoSpaceDN bidi adjustRightInd snapToGrid spacing ind contextualSpacing mirrorIndents suppressOverlap jc textDirection textAlignment textboxTightWrap outlineLvl divId cnfStyle rPr sectPr pPrChange'.split()
@@ -733,34 +694,133 @@ def sort_children(root):
                 for k in srt: e.append(k)
 
 
-def main():
-    first = True
+BMID = [0]
+SECW = {1: 'یەکەم', 2: 'دووەم', 3: 'سێیەم', 4: 'چوارەم', 5: 'پێنجەم', 6: 'شەشەم', 7: 'حەوتەم', 8: 'هەشتەم'}
+
+
+def ptxt(h):
+    return re.sub(r'\s+', ' ', re.sub(r'ـ+', '', re.sub(r'<[^>]+>', '', h or ''))).strip()
+
+
+def data_of(sid):
+    return json.load(open(f'{HERE}/data/{"g11_" if grade == "11" else ""}{sid}.json'))['blocks']
+
+
+def toc_rows():
+    """[(sid, kick, sub, [(num, title)])] -- the parts and their lessons, for the contents page"""
+    rows = []
     for sid in secs:
-        d = json.load(open(f'{HERE}/data/{"g11_" if grade == "11" else ""}{sid}.json'))
-        th = THEME['g11' if grade == '11' else sid]
-        blocks = d['blocks'][RFROM:RTO]
-        f0 = d['blocks'][0]
-        kick = re.sub(r'<[^>]+>', '', f0['kids'][0]['h']).strip() if f0.get('t') == 'box' else ''
-        if first:
-            sec = doc.sections[0]
-            first = False
-            # cover page: its own section without frame/header/footer
-            cov = f'{HERE}/out/cover_{grade}.png'
-            if os.path.exists(cov) and not NOCOVER:
-                sec.top_margin = sec.bottom_margin = sec.left_margin = sec.right_margin = Mm(0)
-                sec.header_distance = sec.footer_distance = Mm(0)
-                p = doc.paragraphs[0] if doc.paragraphs else doc.add_paragraph()
-                p.paragraph_format.space_after = Pt(0); p.paragraph_format.line_spacing = 1.0
-                p.add_run().add_picture(cov, width=Mm(209.5), height=Mm(296))
-                sec = doc.add_section(WD_SECTION.NEW_PAGE)
-            page_setup(sec)
-        else:
-            sec = doc.add_section(WD_SECTION.NEW_PAGE)
-            page_setup(sec)
-        furniture(sec, sid, th, kick)
-        width_cm = (210 - 40) / 10 - 0.2
+        d = data_of(sid); f = d[0]
+        kick = ptxt(f['kids'][0]['h']) if f['t'] == 'box' else ''
+        sub = ptxt(f['kids'][1]['h']) if f['t'] == 'box' and len(f['kids']) > 1 else ''
+        les = []
+        for i, b in enumerate(d):
+            if b['t'] == 'h' and b.get('lv') == 1:
+                t = ptxt(b['h']).replace('−', '-')
+                m = re.match(r'^(?:بەندی)\s*\(?\s*([\d٠-٩]+\s*-\s*[\d٠-٩]+)\s*\)?\s*(.*)$', t)
+                num, title = (m.group(1).replace(' ', ''), m.group(2).strip()) if m else ('', t)
+                if not title:
+                    for x in d[i + 1:i + 4]:
+                        mm = re.search(r'class="c"[^>]*>([^<]{2,40}?)\s*[:/]?\s*</span>', x.get('h') or '')
+                        if x['t'] == 'p' and mm: title = ptxt(mm.group(1)); break
+                les.append((num, title))
+        rows.append((sid, kick, sub, les))
+    return rows
+
+
+def toc_cells(t, ri, text_runs, bm, pg, level, th):
+    """one contents row of a 2-column table: [link text | page number (PAGEREF field, cached value pg)], dotted line below"""
+    c0, c1 = t.cell(ri, 0), t.cell(ri, 1)
+    fill = th[2] if level == 0 else 'FFFFFF'
+    for c in (c0, c1):
+        tcpr = c._tc.get_or_add_tcPr()
+        bd = el('w:tcBorders')
+        for sd in ('top', 'left', 'right'): bd.append(el('w:' + sd, val='nil'))
+        bd.append(el('w:bottom', val='dotted' if level else 'single', sz=6 if level else 8, space=0, color=th[1]))
+        tcpr.append(bd)
+        tcpr.append(el('w:shd', val='clear', color='auto', fill=fill))
+        cell_margins(c, 10 if level else 30, 10 if level else 30, 90, 90)
+        tc_sort(c)
+        pp = c.paragraphs[0]._p.get_or_add_pPr()
+        if pp.find(qn('w:bidi')) is None: pp.append(el('w:bidi'))
+    p = c0.paragraphs[0]
+    p.paragraph_format.space_before = Pt(0); p.paragraph_format.space_after = Pt(0)
+    if level: p.paragraph_format.right_indent = Cm(0.7)
+    hl = el('w:hyperlink', anchor=bm); hl.set(qn('w:history'), '1')
+    p._p.append(hl)
+    for txt_, col, bold, size in text_runs:
+        r = p.add_run(); r.font.size = Pt(size); r.font.bold = bold
+        rpr = r._r.get_or_add_rPr(); set_fonts(rpr); rpr.append(el('w:color', val=col))
+        if ARAB.search(txt_): rpr.append(el('w:rtl'))
+        t_ = OxmlElement('w:t'); t_.set(qn('xml:space'), 'preserve'); t_.text = txt_; r._r.append(t_)
+        hl.append(r._r)
+    q = c1.paragraphs[0]
+    q.paragraph_format.space_before = Pt(0); q.paragraph_format.space_after = Pt(0); q.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    def run_with(child):
+        rr = q.add_run(); rpr = rr._r.get_or_add_rPr(); set_fonts(rpr); rpr.append(el('w:b')); rpr.append(el('w:color', val=th[0])); rpr.append(el('w:sz', val=int((BASE + (1 if level == 0 else 0)) * 2)))
+        rr._r.append(child)
+    run_with(el('w:fldChar', fldCharType='begin'))
+    it = OxmlElement('w:instrText'); it.set(qn('xml:space'), 'preserve'); it.text = f' PAGEREF {bm} \\h '
+    run_with(it)
+    run_with(el('w:fldChar', fldCharType='separate'))
+    tx = OxmlElement('w:t'); tx.text = str(pg); run_with(tx)
+    run_with(el('w:fldChar', fldCharType='end'))
+
+
+def make_toc(th, pages):
+    p = doc.add_paragraph()
+    ppr = p._p.get_or_add_pPr(); ppr.append(el('w:bidi'))
+    shade(ppr, th[2])
+    pb = el('w:pBdr')
+    for side, sz, col in (('top', 12, th[1]), ('bottom', 12, th[1]), ('left', 36, GOLD), ('right', 36, GOLD)): pb.append(el('w:' + side, val='single', sz=sz, space=3, color=col))
+    ppr.append(pb)
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p.paragraph_format.space_after = Pt(8)
+    r = p.add_run('پێڕست'); r.font.size = Pt(22); r.font.bold = True
+    rpr = r._r.get_or_add_rPr(); set_fonts(rpr); rpr.append(el('w:color', val=th[0]))
+    rows = toc_rows()
+    n = sum(1 + len(les) for _, _, _, les in rows)
+    wcm = (210 - 21) / 10 - 0.3
+    t = make_table(doc, n, 2, wcm)
+    set_col_width(t, [wcm - 2.4, 2.4])
+    for r_ in t.rows:
+        r_._tr.get_or_add_trPr().append(el('w:cantSplit'))
+    ri = 0
+    for sid, kick, sub, les in rows:
+        toc_cells(t, ri, [(kick, th[0], True, BASE + 1), ('   ' + sub, '17233D', True, BASE + 1)], f'les_{sid}_0', pages.get(f'les_{sid}_0', 0), 0, th); ri += 1
+        for i, (num, title) in enumerate(les):
+            toc_cells(t, ri, [((f'بەندی ({num})   ' if num else ''), th[0], True, BASE), (title, '17233D', False, BASE)], f'les_{sid}_{i}', pages.get(f'les_{sid}_{i}', 0), 1, th); ri += 1
+
+
+def main():
+    th = PAL[grade]
+    pages = json.load(open(PAGES)) if PAGES and os.path.exists(PAGES) else {}
+    cov = f'{HERE}/out/cover_{grade}.png'
+    front = not NOCOVER and RFROM == 0 and os.path.exists(cov)
+    if not NOCOVER and not os.path.exists(cov): print('WARNING: no cover image', cov, '- build the whole-book PDF first')
+    sec = doc.sections[0]
+    if front:
+        # cover page: its own section without frame/header/footer
+        sec.top_margin = sec.bottom_margin = sec.left_margin = sec.right_margin = Mm(0)
+        sec.header_distance = sec.footer_distance = Mm(0)
+        p = doc.paragraphs[0] if doc.paragraphs else doc.add_paragraph()
+        p.paragraph_format.space_after = Pt(0); p.paragraph_format.line_spacing = 1.0
+        p.add_run().add_picture(cov, width=Mm(209.5), height=Mm(296))
+        sec = doc.add_section(WD_SECTION.NEW_PAGE)
+        page_setup(sec); furniture(sec, 'toc', th, 'پێڕست', title='پێڕست')
+        make_toc(th, pages)
+    for n, sid in enumerate(secs):
+        d = data_of(sid)
+        blocks = d[RFROM:RTO]
+        f0 = d[0]
+        kick = ptxt(f0['kids'][0]['h']) if f0.get('t') == 'box' else ''
+        sub = ptxt(f0['kids'][1]['h']) if f0.get('t') == 'box' and len(f0['kids']) > 1 else ''
+        if n > 0 or front: sec = doc.add_section(WD_SECTION.NEW_PAGE)
+        page_setup(sec)
+        furniture(sec, sid, th, kick, sub)
+        width_cm = (210 - 19) / 10 - 0.2
         ctx = Ctx(sid, th, width_cm)
-        ctx.newpage = False   # first lesson heading follows the part's title box on the same page
+        ctx.newpage = False
         ctx.is_first = RFROM == 0; ctx.first_block = blocks[0]
         render(blocks, doc, ctx)
         print(sid, 'blocks', len(blocks))
