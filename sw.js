@@ -1,5 +1,5 @@
 // Service worker: offline shell + cached (still encrypted) content.
-const VERSION = '3aa3c5b62b';
+const VERSION = 'b35203dc67';
 const SHELL = `pa-shell-${VERSION}`;
 const DATA = `pa-data-${VERSION}`;
 const ASSETS = [
