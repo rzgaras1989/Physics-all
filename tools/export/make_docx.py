@@ -18,9 +18,11 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 M_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/math'
-FONT = '47_Sarchia_Jihad'
+FONT = 'Sarchia_Jihad'                      # the family name inside his font file (47_Sarchia_Jihad.ttf); the font itself is embedded in every Word file
 MFONT = 'Cambria Math'
-BASE = 10  # pt
+BASE = 13  # pt: body text in Sarchia Jihad
+HEAD = 15  # pt: headings
+SMALL = 10  # pt: header / footer / contents
 # light colours only (dark fills print badly) -- one family per grade: (accent text, accent line, soft tint)
 PAL = {'10': ('2A74B8', '4AA3DF', 'E3F1FB'), '11': ('1F8A5B', '3DBB85', 'DEF4E9')}      # cover / contents; every part has its own family (partpal.py)
 GOLD = 'F2B632'; GOLD2 = 'F2B632'
@@ -320,6 +322,7 @@ def frag(h):
 
 
 def do_p(b, cont, ctx, **kw):
+    if len(re.sub(r'<[^>]+>', '', b.get('h') or '')) <= 600: kw.setdefault('keep_lines', True)      # a short paragraph is never cut between two pages
     p = new_par(cont, ctx, align={'c': 'c', 'j': 'j'}.get(b.get('a')), **kw)
     st = {'color': ctx.ink, 'bold': ctx.bold, 'size': ctx.size}
     inline(p, frag(b['h']), st, ctx)
@@ -370,16 +373,16 @@ def do_h(b, cont, ctx):
         pb.append(el('w:bottom', val='single', sz=10, space=2, color=th[1]))
         pb.append(el('w:right', val='single', sz=36, space=4, color=GOLD))
         ppr.append(pb)
-        st = {'color': th[0], 'bold': True, 'size': BASE + 2}
+        st = {'color': th[0], 'bold': True, 'size': HEAD}
     elif lv == 2:
         pb = el('w:pBdr')
         pb.append(el('w:bottom', val='single', sz=8, space=1, color=th[1]))
         pb.append(el('w:right', val='single', sz=30, space=4, color=th[1]))
         ppr.append(pb)
         shade(ppr, th[2])
-        st = {'color': th[0], 'bold': True, 'size': BASE + 1}
+        st = {'color': th[0], 'bold': True, 'size': HEAD}
     else:
-        st = {'color': th[0], 'bold': True, 'size': BASE + 0.3}
+        st = {'color': th[0], 'bold': True, 'size': HEAD}
     # heading paragraphs keep their own colours only on level 3
     sav = ctx.ink
     ctx.force_color = None if lv == 1 else th[0]
@@ -507,13 +510,14 @@ def do_sol(b, cont, ctx):
     fill = 'FFF7F0' if ans else 'F3F8FF'
     t = make_table(cont, 1, 1, ctx.width_cm)
     set_col_width(t, [ctx.width_cm])
+    t.rows[0]._tr.get_or_add_trPr().append(el('w:cantSplit'))      # an answer box stays whole on one page
     bc = t.cell(0, 0)
     bc._tc.get_or_add_tcPr().append(el('w:shd', val='clear', color='auto', fill=fill))
     cell_borders(bc, col, 8); cell_margins(bc, 25, 45, 120, 120); tc_sort(bc)
     mark_fresh(bc)
     lp = new_par(bc, None, keep_next=True, after=1, before=0)
     lp.paragraph_format.line_spacing = 1.0
-    add_run(lp, '\u00a0' + (b.get('label') or ('وەڵام' if ans else 'شیکار')) + '\u00a0', color='FFFFFF', bold=True, size=BASE - 2, shd=col)
+    add_run(lp, '\u00a0' + (b.get('label') or ('وەڵام' if ans else 'شیکار')) + '\u00a0', color='FFFFFF', bold=True, size=9.5, shd=col)
     sub = copy.copy(ctx); sub.width_cm = ctx.width_cm - 0.5
     render(b['kids'], bc, sub)
     fill_cell_end(bc)
@@ -566,19 +570,25 @@ def optimise(bid):
     return dst
 
 
-def do_pic(bid, cont, ctx, align='c', maxw=None):
+def pic_dims(bid, ctx, maxw=None):
     f0 = f'{HERE}/pics/{bid}.png'
-    if not os.path.exists(f0):
-        print('no pic', bid); return
-    f = optimise(bid)
-    im = Image.open(f0)
-    wpx, hpx = im.size
-    wcm = wpx / 2.5 * 0.75 / 72 * 2.54 * 0.66   # css px -> cm at 96dpi, figures a little smaller (compact book)
+    if not os.path.exists(f0): return None
+    wpx, hpx = Image.open(f0).size
+    wcm = wpx / 2.5 * 0.75 / 72 * 2.54 * 0.78   # css px -> cm at 96dpi
     wcm = min(wcm, (maxw or ctx.width_cm), ctx.width_cm)
     hcm = wcm * hpx / wpx
     maxh = 19.5
     if hcm > maxh:
         wcm *= maxh / hcm; hcm = maxh
+    return wcm, hcm
+
+
+def do_pic(bid, cont, ctx, align='c', maxw=None):
+    d = pic_dims(bid, ctx, maxw)
+    if d is None:
+        print('no pic', bid); return
+    f = optimise(bid)
+    wcm, hcm = d
     p = new_par(cont, ctx, align='c', before=4, after=4, keep_lines=True)
     r = p.add_run()
     r.add_picture(f, width=Cm(wcm))
@@ -588,8 +598,123 @@ def do_img(b, cont, ctx):
     do_pic(b['id'], cont, ctx)
 
 
-def render(blocks, cont, ctx):
-    for b in blocks:
+FIGT = ('img', 'svg', 'anim')
+STRONG = re.compile(r'^[\s\u200f\u200e]*(?:[\d\u0660-\u0669]+\s*[-\u2013\u2212.)/]|[\d\u0660-\u0669]+\s|\u067e[\d\u0660-\u0669]*\s*/|\u0646\u0645\u0648\u0648\u0646\u06d5|\u0695\u0627\u0647\u06ce\u0646\u0627\u0646)')
+
+
+def btext(b):
+    return re.sub(r'\s+', ' ', re.sub(r'&[a-z#0-9]+;', ' ', re.sub(r'<[^>]+>', ' ', b.get('h') or ''))).strip()
+
+
+def is_small(b):
+    w = b.get('w') or 0
+    try: w = float(w)
+    except (TypeError, ValueError): w = 0
+    return b['t'] in FIGT and w > 0 and (w <= 400 or (b.get('f') and w <= 450))
+
+
+def est_h(b, width_cm):
+    """rough height (cm) of a text block of this width"""
+    n = len(btext(b)); cpl = max(10, width_cm * 4.2)
+    return (-(-n // int(cpl))) * 0.56 + 0.15
+
+
+def plan(blocks, ctx):
+    """[('blk', b) | ('row', fig, [p...], fig_first)] -- a small picture is joined with the text it belongs to"""
+    items = []; i = 0; n = len(blocks)
+    while i < n:
+        b = blocks[i]
+        if is_small(b) and ctx.width_cm > 10:
+            d = pic_dims(b['id'], ctx, ctx.width_cm * 0.44)
+            nx = blocks[i + 1] if i + 1 < n else None
+            if d and nx is not None and nx['t'] == 'p' and btext(nx):
+                tw = ctx.width_cm - d[0] - 0.8
+                ps = []; est = 0; k = i + 1
+                while k < n and blocks[k]['t'] == 'p' and btext(blocks[k]) and len(ps) < 4:
+                    if ps and (STRONG.match(btext(blocks[k])) or est >= d[1]): break
+                    ps.append(blocks[k]); est += est_h(blocks[k], tw); k += 1
+                items.append(('row', b, ps, True)); i = k; continue
+            if d and items and items[-1][0] == 'blk' and items[-1][1]['t'] == 'p' and btext(items[-1][1]):
+                pv = items.pop()[1]; items.append(('row', b, [pv], False)); i += 1; continue
+        items.append(('blk', b)); i += 1
+    return items
+
+
+def unit_keep(items):
+    """indexes of the items that must stay on the same page as the NEXT item: question (+ picture) -> answer box"""
+    keep = set()
+    def typ(it): return 'row' if it[0] == 'row' else it[1]['t']
+    def txt(it): return btext(it[2][0]) if it[0] == 'row' and it[3] is False else (btext(it[2][0]) if it[0] == 'row' else btext(it[1]))
+    ATT = ('p', 'eq', 'img', 'svg', 'anim', 'tbl', 'row')
+    for k, it in enumerate(items):
+        if typ(it) != 'sol': continue
+        start = k; strong = False
+        for j in range(k - 1, -1, -1):
+            if k - j > 7 or typ(items[j]) not in ATT or j in keep: break
+            start = j
+            if typ(items[j]) in ('p', 'row') and STRONG.match(txt(items[j]) or ''): strong = True; break
+        if not strong and k - start > 4: start = k - 2
+        for j in range(start, k): keep.add(j)
+    return keep
+
+
+def do_row(fig, ps, fig_first, cont, ctx):
+    wcm, hcm = pic_dims(fig['id'], ctx, ctx.width_cm * 0.44)
+    fw = wcm + 0.6; tw = ctx.width_cm - fw
+    t = make_table(cont, 1, 2, ctx.width_cm)
+    set_col_width(t, [tw, fw])
+    t.rows[0]._tr.get_or_add_trPr().append(el('w:cantSplit'))
+    c0, c1 = t.cell(0, 0), t.cell(0, 1)
+    for c in (c0, c1):
+        cell_margins(c, 0, 0, 70, 70); tc_sort(c); mark_fresh(c)
+    sub = copy.copy(ctx); sub.width_cm = tw - 0.3
+    render(ps, c0, sub)
+    fill_cell_end(c0)
+    sub2 = copy.copy(ctx); sub2.width_cm = fw - 0.2
+    do_pic(fig['id'], c1, sub2, maxw=wcm)
+    fill_cell_end(c1)
+    spacer(cont)
+
+
+def _new_children(cont, n0, fresh):
+    el_ = cont._tc if hasattr(cont, '_tc') else cont.element.body
+    kids = list(el_)
+    tail = 1 if not hasattr(cont, '_tc') else 0          # the body ends with its sectPr
+    lo = 0 if fresh else max(0, n0 - tail)
+    return kids[lo:len(kids) - tail]
+
+
+def _count(cont):
+    el_ = cont._tc if hasattr(cont, '_tc') else cont.element.body
+    return len(el_)
+
+
+def keep_next_on(elems):
+    for e in elems:
+        for p in ([e] if e.tag == qn('w:p') else list(e.iter(qn('w:p')))):
+            ppr = p.get_or_add_pPr() if hasattr(p, 'get_or_add_pPr') else None
+            if ppr is None:
+                ppr = p.find(qn('w:pPr'))
+                if ppr is None:
+                    ppr = OxmlElement('w:pPr'); p.insert(0, ppr)
+            if ppr.find(qn('w:keepNext')) is None: ppr.append(el('w:keepNext'))
+
+
+def render(blocks, cont, ctx, flow=False):
+    if flow:
+        items = plan(blocks, ctx)
+        keep = unit_keep(items)
+        for idx, it in enumerate(items):
+            n0 = _count(cont); fresh = getattr(cont, '_fresh', False)
+            if it[0] == 'row': do_row(it[1], it[2], it[3], cont, ctx)
+            else: render_one(it[1], cont, ctx)
+            if idx in keep: keep_next_on(_new_children(cont, n0, fresh))
+        return
+    for b in blocks: render_one(b, cont, ctx)
+
+
+def render_one(b, cont, ctx):
+    if True:
         t = b['t']
         if t == 'p': do_p(b, cont, ctx)
         elif t == 'eq': do_eq(b, cont, ctx)
@@ -695,24 +820,24 @@ def furniture(sec, sid, th, kick, sub='', title=None, numbered=True):
     W = (210 - OUT_W - INN_W) / 10
     # ---- header
     ht, hc = hf_table(sec.header, [W * .31, W * .38, W * .31], 'bottom', th[1])
-    add_run(hc[0], f'فیزیا : {GNAME[grade]}', color=th[0], bold=True, size=BASE - 1)
+    add_run(hc[0], f'فیزیا : {GNAME[grade]}', color=th[0], bold=True, size=SMALL - 1)
     if title is None:
-        add_run(hc[1], '\u00a0' + kick + '\u00a0', color='17233D', bold=True, size=BASE - 2, shd=GOLD)
-        if sub: add_run(hc[1], '  ' + sub, color='17233D', bold=True, size=BASE - 1)
+        add_run(hc[1], '\u00a0' + kick + '\u00a0', color='17233D', bold=True, size=SMALL - 2, shd=GOLD)
+        if sub: add_run(hc[1], '  ' + sub, color='17233D', bold=True, size=SMALL - 1)
     else:
-        add_run(hc[1], title, color='17233D', bold=True, size=BASE - 1)
+        add_run(hc[1], title, color='17233D', bold=True, size=SMALL - 1)
     hc[1].alignment = WD_ALIGN_PARAGRAPH.CENTER
-    add_run(hc[2], 'ئامادەکردنی م. ڕزگار سعید', color='55627F', bold=True, size=BASE - 2)
+    add_run(hc[2], 'ئامادەکردنی م. ڕزگار سعید', color='55627F', bold=True, size=SMALL - 2)
     hc[2].alignment = WD_ALIGN_PARAGRAPH.RIGHT        # in a right-to-left paragraph "right" is the end = the left edge of the page
     tiny_tail(sec.header, ht)
     # ---- footer
     ft, fc = hf_table(sec.footer, [W * .1, W * .8, W * .1], 'top', th[1])
-    add_run(fc[1], FT, color=th[0], bold=True, size=BASE - 2)
+    add_run(fc[1], FT, color=th[0], bold=True, size=SMALL - 2)
     fc[1].alignment = WD_ALIGN_PARAGRAPH.CENTER
     if numbered:                                       # the contents page carries no number
-        add_run(fc[2], '\u00a0', size=BASE, shd=th[0])
+        add_run(fc[2], '\u00a0', size=SMALL, shd=th[0])
         field(fc[2], 'PAGE', color='FFFFFF', sz=22, shd=th[0])
-        add_run(fc[2], '\u00a0', size=BASE, shd=th[0])
+        add_run(fc[2], '\u00a0', size=SMALL, shd=th[0])
         fc[2].alignment = WD_ALIGN_PARAGRAPH.RIGHT
     tiny_tail(sec.footer, ft)
     set_borders(sec, th[1])
@@ -812,7 +937,7 @@ def toc_cells(t, ri, text_runs, bm, pg, level, th):
     q.paragraph_format.space_before = Pt(0); q.paragraph_format.space_after = Pt(0); q.alignment = WD_ALIGN_PARAGRAPH.CENTER
     if TOC_D: q.paragraph_format.line_spacing = Pt(15 if level == 0 else 13.5)
     def run_with(child):
-        rr = q.add_run(); rpr = rr._r.get_or_add_rPr(); set_fonts(rpr); rpr.append(el('w:b')); rpr.append(el('w:color', val=th[0])); rpr.append(el('w:sz', val=int((BASE + (1 if level == 0 else 0) - TOC_D) * 2)))
+        rr = q.add_run(); rpr = rr._r.get_or_add_rPr(); set_fonts(rpr); rpr.append(el('w:b')); rpr.append(el('w:color', val=th[0])); rpr.append(el('w:sz', val=int((SMALL + (1 if level == 0 else 0) - TOC_D) * 2)))
         rr._r.append(child)
     run_with(el('w:fldChar', fldCharType='begin'))
     it = OxmlElement('w:instrText'); it.set(qn('xml:space'), 'preserve'); it.text = f' PAGEREF {bm} \\h '
@@ -845,9 +970,47 @@ def make_toc(th, pages):
     ri = 0
     for sid, kick, sub, les in rows:
         th = partpal.hexs(partpal.part(grade, sid))                    # the contents carry each part's own colour
-        toc_cells(t, ri, [(kick, th[0], True, BASE + 1 - TOC_D), ('   ' + sub, '17233D', True, BASE + 1 - TOC_D)], f'les_{sid}_0', pages.get(f'les_{sid}_0', 0), 0, th); ri += 1
+        toc_cells(t, ri, [(kick, th[0], True, SMALL + 1 - TOC_D), ('   ' + sub, '17233D', True, SMALL + 1 - TOC_D)], f'les_{sid}_0', pages.get(f'les_{sid}_0', 0), 0, th); ri += 1
         for i, (num, title) in enumerate(les):
-            toc_cells(t, ri, [((f'بەندی ({num})   ' if num else ''), th[0], True, BASE - TOC_D), (title, '17233D', False, BASE - TOC_D)], f'les_{sid}_{i}', pages.get(f'les_{sid}_{i}', 0), 1, th); ri += 1
+            toc_cells(t, ri, [((f'بەندی ({num})   ' if num else ''), th[0], True, SMALL - TOC_D), (title, '17233D', False, SMALL - TOC_D)], f'les_{sid}_{i}', pages.get(f'les_{sid}_{i}', 0), 1, th); ri += 1
+
+
+def embed_font(path):
+    """embeds the Sarchia Jihad font in the .docx (obfuscated .odttf, as Word does itself) so the text looks right on every computer"""
+    import zipfile, uuid
+    ff = f'{HERE}/fonts/SarchiaJihad.ttf'
+    if not os.path.exists(ff): return
+    guid = str(uuid.uuid4()).upper()
+    key = bytes.fromhex(guid.replace('-', ''))[::-1]
+    data = bytearray(open(ff, 'rb').read())
+    for i in range(32): data[i] ^= key[i % 16]
+    zin = zipfile.ZipFile(path)
+    items = [(zi, zin.read(zi.filename)) for zi in zin.infolist()]
+    zin.close()
+    out_items = []
+    for zi, b in items:
+        n = zi.filename
+        if n == '[Content_Types].xml' and b'odttf' not in b:
+            b = b.replace(b'<Default ', b'<Default Extension="odttf" ContentType="application/vnd.openxmlformats-officedocument.obfuscatedFont"/><Default ', 1)
+        elif n == 'word/fontTable.xml':
+            t = b.decode('utf8')
+            ent = (f'<w:font w:name="{FONT}"><w:panose1 w:val="00000000000000000000"/><w:charset w:val="B2"/><w:family w:val="auto"/><w:pitch w:val="variable"/>'
+                   f'<w:embedRegular r:id="rIdF1" w:fontKey="{{{guid}}}"/></w:font>')
+            t = t.replace('</w:fonts>', ent + '</w:fonts>')
+            b = t.encode('utf8')
+        elif n == 'word/settings.xml':
+            t = b.decode('utf8')
+            if '<w:embedTrueTypeFonts' not in t:
+                t = re.sub(r'(<w:zoom[^>]*/>)', r'\1<w:embedTrueTypeFonts/>', t, 1)
+            b = t.encode('utf8')
+        out_items.append((n, b))
+    out_items.append(('word/fonts/font1.odttf', bytes(data)))
+    out_items.append(('word/_rels/fontTable.xml.rels', ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                      '<Relationship Id="rIdF1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/font" Target="fonts/font1.odttf"/></Relationships>').encode('utf8')))
+    tmp = path + '.tmp'
+    with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED) as z:
+        for n, b in out_items: z.writestr(n, b)
+    os.replace(tmp, path)
 
 
 def main():
@@ -884,7 +1047,7 @@ def main():
         ctx = Ctx(sid, pth, width_cm)
         ctx.newpage = False
         ctx.is_first = RFROM == 0; ctx.first_block = blocks[0]
-        render(blocks, doc, ctx)
+        render(blocks, doc, ctx, flow=True)
         print(sid, 'blocks', len(blocks))
     sort_children(doc.element)
     sort_children(doc.styles.element)
@@ -894,6 +1057,7 @@ def main():
     cp = doc.core_properties
     cp.title = f'فیزیا - {GNAME[grade]}'; cp.author = 'م. ڕزگار سعید'; cp.language = 'ckb'
     doc.save(out)
+    embed_font(out)
     print('saved', out)
 
 

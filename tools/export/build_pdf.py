@@ -27,7 +27,7 @@ secs = args or ([f'k{i}' for i in range(1, 9)] if grade == '11' else [f's{i}' fo
 GN = {'10': 'پۆلی دەیەمی زانستی', '11': 'پۆلی یازدەیەمی زانستی'}[grade]
 P = PAL[grade]
 out = out or f'{HERE}/out/physics_grade{grade}.pdf'
-ZOOM = os.environ.get('PRINT_Z', '0.975')
+ZOOM = os.environ.get('PRINT_Z', '1.0' if os.path.exists(f'{HERE}/fonts/SarchiaJihad.ttf') else '0.975')      # Sarchia Jihad: body 13 pt, headings 15 pt, no extra scaling
 PHONE = '07702111022'
 # print-safe geometry (mm).  Text margins: OUT = the free edge, INN = the binding (spiral) edge.  Booklets are RTL, so the spine is on the RIGHT of
 # odd pages (recto) and on the LEFT of even pages (verso); BIND=left flips it.  The frame stays >= 7 mm from the paper edge on the free side

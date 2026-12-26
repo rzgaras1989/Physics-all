@@ -16,7 +16,15 @@ subprocess.run(['soffice', '--headless', '--convert-to', 'pdf', '--outdir', tmp,
 pdf = f'{tmp}/{os.path.basename(out)[:-5]}.pdf'
 page2 = subprocess.run(['pdftotext', '-layout', '-f', '2', '-l', '2', pdf, '-'], capture_output=True, text=True).stdout
 page2 = re.sub('[\u202a-\u202e\u200e\u200f]', '', page2)
-nums = [int(m.group(1)) for m in re.finditer(r'^\s*(\d+)\s{2,}\S', page2, re.M)]
+def parse_nums(text):
+    return [int(m.group(1)) for m in re.finditer(r'^\s*(\d+)\s{2,}\S', text, re.M)]
+def parse_nums2(text):                    # the digits of a number can come out with a gap ("1 1"), and some numbers stand alone on a line
+    out = []
+    for l in text.splitlines():
+        m = re.match(r'^\s{0,14}([0-9](?: ?[0-9])*)(?:\s{2,}|\s*$)', l)
+        if m: out.append(int(m.group(1).replace(' ', '')))
+    return out
+nums = parse_nums(page2)
 # entries in order: for every part: the part row, then its lessons
 import importlib.util
 names = []
@@ -26,6 +34,7 @@ for sid in secs:
     n = sum(1 for b in data if b['t'] == 'h' and b.get('lv') == 1)
     names.append(f'les_{sid}_0')
     names += [f'les_{sid}_{i}' for i in range(n)]
+if len(nums) != len(names) and len(parse_nums2(page2)) == len(names): nums = parse_nums2(page2)
 if len(nums) != len(names):
     print('WARNING toc numbers', len(nums), 'entries', len(names)); nums = (nums + [0] * len(names))[:len(names)]
 pages = {}

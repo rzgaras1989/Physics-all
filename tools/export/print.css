@@ -57,3 +57,15 @@ a{color:inherit;text-decoration:none}
 .b-sol.keep{break-inside:avoid;page-break-inside:avoid}
 .b-hr{margin:.25em 0}
 .anim-bar{display:none!important}
+
+/* ---- picture rows (small picture left, text right) and question units (question + picture + answer stay on one page) */
+.frow{display:flex;align-items:flex-start;gap:1.1em;margin:.25em 0;break-inside:avoid;page-break-inside:avoid}
+.frow>.ftxt{flex:1;min-width:0}
+.frow>.ffig{flex:none}
+.frow .ffig .b-img{margin:.15em 0;max-width:none;width:100%}
+.qunit{break-inside:avoid;page-break-inside:avoid}
+.b-p.nb{break-inside:avoid;page-break-inside:avoid}
+/* Sarchia Jihad mode: body 13 pt, headings 15 pt */
+@font-face{font-family:"S Jihad";src:url("/export/fonts/SarchiaJihad.ttf")}
+.sj,.sj body{font-size:17.333px;line-height:1.5}
+.sj .b-h.lv1,.sj .b-h.lv2,.sj .b-h.lv3{font-size:1.1539em}
