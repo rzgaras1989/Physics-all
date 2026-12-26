@@ -40,4 +40,8 @@ def build(name, idg, orig):
         return FIG[name](idg, orig)
     t = texts().get(name)
     if t is None: return None
-    return paras(idg, t)
+    out = paras(idg, t)
+    import figs11                      # an image that was both text and picture: the text first, then the redrawn picture
+    if name in figs11._scenes:
+        out += figs11.build(name, idg, orig) or []
+    return out

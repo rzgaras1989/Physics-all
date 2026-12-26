@@ -603,10 +603,12 @@ export function mountAnim(el, b, ctx) {
   cv.setAttribute('role', 'img');
   cv.setAttribute('aria-label', b.alt || 'ئەنیمەیشن');
   el.appendChild(cv);
-  const hint = document.createElement('span');
-  hint.className = 'anim-hint';
-  hint.textContent = 'دەست لێبدە بۆ جووڵاندن';
-  el.appendChild(hint);
+  if (!b.fx) {                                             // a figure that never moves (b.fx) has no hint
+    const hint = document.createElement('span');
+    hint.className = 'anim-hint';
+    hint.textContent = 'دەست لێبدە بۆ جووڵاندن';
+    el.appendChild(hint);
+  }
   if (b.cap) { const fc = document.createElement('figcaption'); fc.innerHTML = b.cap; el.appendChild(fc); }
   const ink = () => getComputedStyle(cv).getPropertyValue('--ink').trim() || getComputedStyle(cv).color || '#1c1e2c';
   let tm = A.rest || 0, on = false, raf = 0, last = 0, ran = false;
@@ -623,7 +625,7 @@ export function mountAnim(el, b, ctx) {
     el.classList.add('ran');
     if (on) { if (!ran) { ran = true; tm = 0; } last = performance.now(); if (!raf) raf = requestAnimationFrame(frame); }
   };
-  cv.addEventListener('click', toggle);
+  if (!b.fx) cv.addEventListener('click', toggle);
   el._anim = { toggle, isOn: () => on, time: () => tm };      // for tests
   paint(tm, ink());
   animFontsReady().then(() => { if (!on) paint(tm, ink()); });

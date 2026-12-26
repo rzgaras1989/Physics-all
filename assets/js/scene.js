@@ -303,6 +303,61 @@ function flow(g, o, it, p, t) {
   }
   g.restore();
 }
+// ---- a standing wave between x0 and x1 (n half-waves; both ends fixed, or `cl`: 'f' = free end at the right / 'l' = free end at the left, the others fixed) ----
+function standing(g, o, it, p, t) {
+  const L = it.x1 - it.x0, n = it.n || 1, T = it.T || 3, A = it.A || 40, c = col(o, it.c || 'red');
+  // the shape: fixed-fixed sin(n pi s); an end that is free makes a quarter-wave: sin((n - 1/2) pi s) (n counted from 1) from the fixed end
+  const shape = (s) => it.cl === 'f' ? Math.sin((n - .5) * Math.PI * s) : it.cl === 'l' ? Math.sin((n - .5) * Math.PI * (1 - s)) : it.cl === 'o' ? Math.cos(n * Math.PI * s) : Math.sin(n * Math.PI * s);
+  const cu = (amp, w, al, dash) => {
+    g.globalAlpha = p * al; g.lineWidth = w * LK; g.setLineDash(dash || []);
+    g.beginPath();
+    for (let k = 0; k <= 160; k++) { const s = k / 160, x = it.x0 + L * s, y = it.y - amp * A * shape(s); if (!k) g.moveTo(x, y); else g.lineTo(x, y); }
+    g.stroke();
+  };
+  g.save(); g.lineJoin = 'round'; g.lineCap = 'round'; g.strokeStyle = c;
+  if (it.ev) { cu(1, 1.6, .55); cu(-1, 1.6, .55); }                        // the envelope
+  if (it.sn) for (let k = 1; k < it.sn; k++) cu(Math.cos(Math.PI * k / it.sn) * .98, 1.2, .35);   // faint earlier snapshots
+  const ph = it.fixed ? 0 : Math.cos(TAU * t / T);
+  cu(ph, it.w || 4.2, 1);
+  g.restore();
+}
+// ---- a pendulum swinging about its pivot (x, y): string length L, bob radius r, amplitude a (deg), period T (s) ----
+function pendulum(g, o, it, p, t) {
+  const th = (it.a || 15) * Math.PI / 180 * Math.cos(TAU * t / (it.T || 2) + (it.ph || 0));
+  const bx = it.x + it.L * Math.sin(th), by = it.y + it.L * Math.cos(th), r = it.r || 22, c = col(o, it.c || 'blue');
+  g.save(); g.globalAlpha = p; g.strokeStyle = col(o, 'ink'); g.lineWidth = 2.6 * LK; g.beginPath(); g.moveTo(it.x, it.y); g.lineTo(bx, by - r * Math.cos(th)); g.stroke();
+  const gr = g.createRadialGradient(bx - r * .35, by - r * .35, r * .1, bx, by, r); gr.addColorStop(0, '#ffffff'); gr.addColorStop(.25, c); gr.addColorStop(1, c);
+  g.fillStyle = gr; g.beginPath(); g.arc(bx, by, r, 0, TAU); g.fill();
+  g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 1.4 * LK; g.stroke(); g.restore();
+}
+// ---- circular wave fronts leaving a source at (x, y): spacing Lam, speed V, up to radius R; a source that moves at vs (to the right) is drawn from its own frame ----
+function ripples(g, o, it, p, t) {
+  const Lam = it.Lam || 40, V = it.V || 60, vs = it.vs || 0, c = col(o, it.c || 'blue');
+  g.save(); g.globalAlpha = p; g.strokeStyle = c; g.lineWidth = (it.w || 2.4) * LK;
+  if (it.box) { const [a, b, d, e] = it.box; g.beginPath(); g.rect(a, b, d - a, e - b); g.clip(); }
+  const ph = (V * t) % Lam;
+  for (let r = ph; r < (it.R || 200); r += Lam) {
+    if (r < 1.5) continue;
+    const cx = it.x - vs * r / V;                                   // where the source was when this front left it
+    g.globalAlpha = p * (1 - .6 * r / (it.R || 200));
+    g.beginPath(); g.arc(cx, it.y, r, 0, TAU); g.stroke();
+  }
+  g.restore();
+}
+// ---- charges drifting round a circuit: n dots travelling along the poly-line p (a closed loop when it ends where it starts) ----
+function current(g, o, it, p, t) {
+  const P = it.p, seg = []; let L = 0;
+  for (let i = 2; i < P.length; i += 2) { const l = Math.hypot(P[i] - P[i - 2], P[i + 1] - P[i - 1]); seg.push(l); L += l; }
+  const n = it.n || 14, T = it.T || 6, r = it.r || 5, c = col(o, it.c || 'blue');
+  g.save(); g.globalAlpha = p; g.fillStyle = c;
+  for (let i = 0; i < n; i++) {
+    let d = ((((t / T) + i / n) % 1) + 1) % 1 * L, k = 0;
+    while (k < seg.length - 1 && d > seg[k]) { d -= seg[k]; k++; }
+    const f = seg[k] ? d / seg[k] : 0;
+    g.beginPath(); g.arc(P[2 * k] + (P[2 * k + 2] - P[2 * k]) * f, P[2 * k + 1] + (P[2 * k + 3] - P[2 * k + 1]) * f, r, 0, TAU); g.fill();
+  }
+  g.restore();
+}
 // ---- the apparatus of Joule: falling weights turn the paddles in the water ----
 function joule(g, o, it, p, t) {
   const T = it.T || 7, u = (((t / T) % 1) + 1) % 1, s = Math.min(1, u / .82), fall = 96 * s;
@@ -365,6 +420,10 @@ function drawItem0(g, o, it, p, t) {
   switch (it.k) {
     case 'pt': parts(g, o, it, p, t); break;
     case 'fl': flow(g, o, it, p, t); break;
+    case 'cur': current(g, o, it, p, t); break;
+    case 'sw': standing(g, o, it, p, t); break;
+    case 'pnd': pendulum(g, o, it, p, t); break;
+    case 'rw': ripples(g, o, it, p, t); break;
     case 'jl': joule(g, o, it, p, t); break;
     case 'wf': wfronts(g, o, it, p, t); break;
     case 'wv': wave(g, o, it, p, t); break;

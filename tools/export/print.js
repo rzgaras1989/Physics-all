@@ -5,11 +5,12 @@ const sec = q.get('sec') || 's1', grade = q.get('grade') || '10';
 const THEME = {                                   // one colour family for every part of the book
   s1: ['#13306d', '#2f6fbf', '#e8f0fc'], s2: ['#0d4a47', '#1f9a8a', '#e3f5f2'], s3: ['#35541a', '#6b9a3a', '#eef5e2'],
   s4: ['#7a3a0c', '#d9782b', '#fdf0e3'], s5: ['#47196b', '#8a4fc4', '#f2e9fb'], s6: ['#0c3d6b', '#2a8fd0', '#e4f2fb'], s7: ['#6b1130', '#c23b62', '#fbe8ee'],
-  g11: ['#3d2470', '#7a55c7', '#eee8fa'],
+  g11: ['#0f2a4a', '#1f6f8b', '#eaf2f6'],
 };
 const d = await (await fetch(`/export/data/${grade === '11' ? 'g11_' : ''}${sec}.json`)).json();
 const th = THEME[grade === '11' ? 'g11' : sec] || THEME.s1;
 const root = document.documentElement;
+if (grade === '11') { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/export/print11.css'; document.head.appendChild(l); await new Promise((r) => { l.onload = l.onerror = r; }); }
 root.style.setProperty('--hd-a', th[0]); root.style.setProperty('--hd-b', th[1]); root.style.setProperty('--hd-soft', th[2]);
 root.style.setProperty('--hd-ink', th[0]); root.style.setProperty('--sec-a', th[0]); root.style.setProperty('--sec-b', th[1]);
 const txt = (h) => (h || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').replace(/ـ+/g, '').trim();

@@ -22,7 +22,9 @@ MFONT = 'Cambria Math'
 BASE = 13  # pt
 THEME = {'s1': ('13306d', '2f6fbf', 'e8f0fc'), 's2': ('0d4a47', '1f9a8a', 'e3f5f2'), 's3': ('35541a', '6b9a3a', 'eef5e2'),
          's4': ('7a3a0c', 'd9782b', 'fdf0e3'), 's5': ('47196b', '8a4fc4', 'f2e9fb'), 's6': ('0c3d6b', '2a8fd0', 'e4f2fb'),
-         's7': ('6b1130', 'c23b62', 'fbe8ee'), 'g11': ('3d2470', '7a55c7', 'eee8fa')}
+         's7': ('6b1130', 'c23b62', 'fbe8ee'), 'g11': ('0f2a4a', '1f6f8b', 'eaf2f6')}
+GOLD = 'C9A227'; GOLD2 = 'FFD96A'
+FT = {'10': 'ئامادەیی هەڵگوردی تێکەڵ ...... پەیمانگای (ژیوا) ...... پەیمانگای (میلان)', '11': 'ئامادەیی هەڵگوردی تێکەڵ ...... پەیمانگای (ژیوا) ...... پەیمانگای (وانیار)'}
 SECNAME = {'s1': 'بەشی یەکەم', 's2': 'بەشی دووەم', 's3': 'بەشی سێیەم', 's4': 'بەشی چوارەم', 's5': 'بەشی پێنجەم', 's6': 'بەشی شەشەم', 's7': 'بەشی حەوتەم'}
 GNAME = {'10': 'پۆلی دەیەمی زانستی', '11': 'پۆلی یازدەیەمی زانستی'}
 ARAB = re.compile(r'[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]')
@@ -355,19 +357,35 @@ def do_h(b, cont, ctx):
     th = ctx.th
     p = new_par(cont, ctx, align='c' if b.get('a') == 'c' else None, keep_next=True, keep_lines=True, before=10 if lv == 1 else 8, after=6)
     ppr = p._p.get_or_add_pPr()
+    g11 = grade == '11'
     if lv == 1:
         if ctx.newpage: p.paragraph_format.page_break_before = True
         shade(ppr, th[0])
         pb = el('w:pBdr')
-        for side in ('top', 'left', 'bottom', 'right'):
-            pb.append(el('w:' + side, val='single', sz=10, space=4, color=th[1]))
+        if g11:                                        # ribbon: navy bar, gold rules above and below
+            pb.append(el('w:top', val='single', sz=6, space=3, color=GOLD))
+            pb.append(el('w:left', val='single', sz=48, space=4, color=GOLD))
+            pb.append(el('w:bottom', val='single', sz=24, space=3, color=GOLD))
+            pb.append(el('w:right', val='single', sz=48, space=4, color=GOLD))
+        else:
+            for side in ('top', 'left', 'bottom', 'right'):
+                pb.append(el('w:' + side, val='single', sz=10, space=4, color=th[1]))
         ppr.append(pb)
-        st = {'color': 'FFFFFF', 'bold': True, 'size': BASE + 3}
+        st = {'color': GOLD2 if g11 else 'FFFFFF', 'bold': True, 'size': BASE + 3}
     elif lv == 2:
-        pb = el('w:pBdr'); pb.append(el('w:bottom', val='single', sz=12, space=2, color=th[1])); ppr.append(pb)
+        pb = el('w:pBdr')
+        if g11:
+            pb.append(el('w:bottom', val='double', sz=6, space=2, color=GOLD))
+            pb.append(el('w:right', val='single', sz=36, space=6, color=th[1]))
+            pb.append(el('w:left', val='single', sz=36, space=6, color=th[1]))
+        else:
+            pb.append(el('w:bottom', val='single', sz=12, space=2, color=th[1]))
+        ppr.append(pb)
         shade(ppr, th[2])
         st = {'color': th[0], 'bold': True, 'size': BASE + 1.5}
     else:
+        if g11:
+            pb = el('w:pBdr'); pb.append(el('w:bottom', val='dotted', sz=8, space=1, color=GOLD)); ppr.append(pb)
         st = {'color': th[1], 'bold': True, 'size': BASE + 0.5}
     # heading paragraphs keep their own colours only on level 3
     sav = ctx.ink
@@ -605,7 +623,8 @@ def set_borders(sec, color):
     for e in sp.findall(qn('w:pgBorders')): sp.remove(e)
     pb = el('w:pgBorders', offsetFrom='page')
     for side in ('top', 'left', 'bottom', 'right'):
-        pb.append(el('w:' + side, val='single', sz=36, space=20, color=color))
+        if grade == '11': pb.append(el('w:' + side, val='double', sz=12, space=24, color=color))
+        else: pb.append(el('w:' + side, val='single', sz=36, space=20, color=color))
     # pgBorders must come after pgMar
     mar = sp.find(qn('w:pgMar'))
     mar.addnext(pb)
@@ -627,7 +646,39 @@ def field(p, instr, **kw):
     run_with(el('w:fldChar', fldCharType='end'))
 
 
+def furniture11(sec, sid, th, kick):
+    sec.header.is_linked_to_previous = False
+    sec.footer.is_linked_to_previous = False
+    hp = sec.header.paragraphs[0]
+    for p in list(sec.header.paragraphs)[1:]: p._p.getparent().remove(p._p)
+    for r in list(hp.runs): r._r.getparent().remove(r._r)
+    ppr = hp._p.get_or_add_pPr()
+    if ppr.find(qn('w:bidi')) is None: ppr.append(el('w:bidi'))
+    pb = el('w:pBdr'); pb.append(el('w:bottom', val='thinThickSmallGap', sz=18, space=4, color=th[0])); ppr.append(pb)
+    hp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    hp.paragraph_format.space_after = Pt(2)
+    add_run(hp, f'فیزیا : {GNAME[grade]}', color=th[0], bold=True, size=BASE)
+    add_run(hp, '   ◆   ', color=GOLD, bold=True, size=BASE - 3)
+    add_run(hp, kick, color=th[1], bold=True, size=BASE)
+    add_run(hp, '   ◆   ', color=GOLD, bold=True, size=BASE - 3)
+    add_run(hp, 'ئامادەکردنی م. ڕزگار سعید', color='5B6477', bold=True, size=BASE - 2)
+    fp = sec.footer.paragraphs[0]
+    for p in list(sec.footer.paragraphs)[1:]: p._p.getparent().remove(p._p)
+    for r in list(fp.runs): r._r.getparent().remove(r._r)
+    fpr = fp._p.get_or_add_pPr()
+    if fpr.find(qn('w:bidi')) is None: fpr.append(el('w:bidi'))
+    pb = el('w:pBdr'); pb.append(el('w:top', val='thickThinSmallGap', sz=18, space=4, color=th[0])); fpr.append(pb)
+    fp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    fp.paragraph_format.space_before = Pt(2)
+    add_run(fp, '◆  ', color=GOLD, bold=True, size=BASE - 3)
+    field(fp, 'PAGE', color=th[0], sz=28)
+    add_run(fp, '  ◆     ', color=GOLD, bold=True, size=BASE - 3)
+    add_run(fp, FT[grade], color=th[0], bold=True, size=BASE - 1.5)
+    set_borders(sec, th[0])
+
+
 def furniture(sec, sid, th, kick):
+    if grade == '11': return furniture11(sec, sid, th, kick)
     sec.header.is_linked_to_previous = False
     sec.footer.is_linked_to_previous = False
     h = sec.header
@@ -652,7 +703,7 @@ def furniture(sec, sid, th, kick):
     shade(fpr, th[0])
     fp.alignment = WD_ALIGN_PARAGRAPH.CENTER
     fp.paragraph_format.space_before = Pt(0)
-    add_run(fp, 'ئامادەیی هەڵگوردی تێکەڵ ...... پەیمانگای (ژیوا) ...... پەیمانگای (وانیار)', color='FFFFFF', bold=True, size=BASE - 1)
+    add_run(fp, FT[grade], color='FFFFFF', bold=True, size=BASE - 1)
     add_run(fp, '      ', color='FFFFFF')
     field(fp, 'PAGE', color='FFCF3F', sz=28)
     set_borders(sec, th[1])

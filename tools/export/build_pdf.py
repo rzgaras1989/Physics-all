@@ -8,7 +8,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 BASE = 'http://localhost:8765'
 THEME = {'s1': ('#13306d', '#2f6fbf', '#e8f0fc'), 's2': ('#0d4a47', '#1f9a8a', '#e3f5f2'), 's3': ('#35541a', '#6b9a3a', '#eef5e2'),
          's4': ('#7a3a0c', '#d9782b', '#fdf0e3'), 's5': ('#47196b', '#8a4fc4', '#f2e9fb'), 's6': ('#0c3d6b', '#2a8fd0', '#e4f2fb'),
-         's7': ('#6b1130', '#c23b62', '#fbe8ee'), 'g11': ('#3d2470', '#7a55c7', '#eee8fa')}
+         's7': ('#6b1130', '#c23b62', '#fbe8ee'), 'g11': ('#0f2a4a', '#1f6f8b', '#eaf2f6')}
 args = [a for a in sys.argv[1:]]
 grade = args.pop(0)
 out = None
@@ -21,10 +21,14 @@ if '--to' in args:
     i = args.index('--to'); RTO = args[i + 1]; del args[i:i + 2]
 if '--nocover' in args:
     args.remove('--nocover'); NOCOVER = True
-secs = args or [f's{i}' for i in range(1, 8)]
+secs = args or ([f'k{i}' for i in range(1, 9)] if grade == '11' else [f's{i}' for i in range(1, 8)])
 GN = {'10': 'پۆلی دەیەمی زانستی', '11': 'پۆلی یازدەیەمی زانستی'}[grade]
 out = out or f'{HERE}/out/physics_grade{grade}.pdf'
 TAG = os.path.basename(out).replace('.pdf', '').replace(' ', '_')
+
+FT = {'10': 'ئامادەیی هەڵگوردی تێکەڵ ...... پەیمانگای (ژیوا) ...... پەیمانگای (میلان)',
+      '11': 'ئامادەیی هەڵگوردی تێکەڵ ...... پەیمانگای (ژیوا) ...... پەیمانگای (وانیار)'}
+SN = {f"k{i}": "بەشی " + str(i).translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")) for i in range(1, 9)}
 
 def txt(h):
     return re.sub(r'\s+', ' ', re.sub(r'ـ+', '', re.sub(r'<[^>]+>', '', h or ''))).strip()
@@ -59,6 +63,31 @@ html,body{margin:0;padding:0;font-family:"S Jihad","Vazirmatn","Naskh",sans-seri
 .num{position:absolute;left:3mm;top:50%;transform:translateY(-50%);min-width:9mm;height:7.4mm;padding:0 3mm;border-radius:99px;background:var(--sb);color:#fff;font:800 14px "Vazirmatn",sans-serif;display:flex;align-items:center;justify-content:center}
 </style></head><body>@@PAGES@@</body></html>'''
 
+
+# grade 11: a different inner design -- white paper, a double frame (navy + gold) with corner diamonds, a text header with a double rule,
+# a thumb-index tab on the outer edge, and a footer rule with a round page-number seal
+TPL11 = '''<!doctype html><html lang="ckb" dir="rtl"><head><meta charset="utf-8"><style>
+@page{size:A4;margin:0}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+html,body{margin:0;padding:0;font-family:"S Jihad","Vazirmatn","Naskh",sans-serif}
+.pg{position:relative;width:210mm;height:297mm;overflow:hidden;break-after:page;background:#fffdf8}
+.pg:before{content:"";position:absolute;inset:0;background:radial-gradient(120mm 80mm at 100% 0,color-mix(in srgb,var(--sb) 9%,transparent),transparent 70%),radial-gradient(120mm 80mm at 0 100%,color-mix(in srgb,#c9a227 12%,transparent),transparent 70%)}
+.f1{position:absolute;inset:8mm;border:1.6pt solid var(--sa);border-radius:2.2mm}
+.f2{position:absolute;inset:10.2mm;border:.5pt solid #c9a227;border-radius:1.2mm}
+.cn{position:absolute;width:4.4mm;height:4.4mm;background:#c9a227;transform:rotate(45deg);border:1pt solid #fffdf8;outline:1pt solid var(--sa)}
+.cn.a{top:5.8mm;left:5.8mm}.cn.b{top:5.8mm;right:5.8mm}.cn.c{bottom:5.8mm;left:5.8mm}.cn.d{bottom:5.8mm;right:5.8mm}
+.hd{position:absolute;top:13.5mm;left:16mm;right:16mm;height:11mm;display:flex;align-items:center;gap:3.5mm;direction:rtl;font-weight:900;color:var(--sa);font-size:14px}
+.hd .sn{height:8mm;min-width:8mm;padding:0 3mm;border-radius:99px;background:var(--sa);color:#ffd96a;display:flex;align-items:center;justify-content:center;font-size:13px}
+.hd .t{white-space:nowrap}.hd .m{color:var(--sb)}.hd .r{font-size:11.5px;color:#5b6477;font-weight:800}
+.hd .sp{flex:1}
+.hr1{position:absolute;top:25.6mm;left:16mm;right:16mm;height:1.6pt;background:var(--sa)}
+.hr2{position:absolute;top:26.9mm;left:16mm;right:16mm;height:.5pt;background:#c9a227}
+.tab{position:absolute;right:0;top:92mm;width:6.4mm;height:112mm;background:linear-gradient(90deg,var(--sb),var(--sa));border-radius:2mm 0 0 2mm;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.tab span{writing-mode:vertical-rl;transform:rotate(180deg);color:#fff;font-weight:900;font-size:11.5px;letter-spacing:.2px;white-space:nowrap}
+.fr1{position:absolute;bottom:25.6mm;left:16mm;right:16mm;height:.5pt;background:#c9a227}
+.fr2{position:absolute;bottom:24.3mm;left:16mm;right:16mm;height:1.6pt;background:var(--sa)}
+.ft{position:absolute;bottom:11.6mm;left:16mm;right:16mm;height:7.6mm;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12.5px;color:var(--sa)}
+.seal{position:absolute;left:50%;bottom:20.4mm;transform:translateX(-50%);width:11mm;height:11mm;border-radius:50%;background:var(--sa);box-shadow:0 0 0 1.2mm #fffdf8,0 0 0 1.7mm #c9a227;color:#ffd96a;font:900 15px "Vazirmatn",sans-serif;display:flex;align-items:center;justify-content:center;z-index:3}
+</style></head><body>@@PAGES@@</body></html>'''
 async def main():
     async with async_playwright() as p:
         br = await p.chromium.launch()
@@ -88,11 +117,16 @@ async def main():
             th = THEME['g11' if grade == '11' else sid]
             k = html.escape(kick_of(sid))
             for _ in range(n):
-                pages.append(f'<div class="pg" style="--sa:{th[0]};--sb:{th[1]}"><div class="hd"><span class="t">فیزیا : {GN}</span><span class="m t">|| {k}</span><span class="ln"></span><span class="r t">ئامادەکردنی م. ڕزگار سعید</span></div>'
-                             f'<div class="body"></div><div class="ft">ئامادەیی هەڵگوردی تێکەڵ ...... پەیمانگای (ژیوا) ...... پەیمانگای (وانیار)<span class="num">{no}</span></div></div>')
+                if grade == '11':
+                    pages.append(f'<div class="pg" style="--sa:{th[0]};--sb:{th[1]}"><div class="f1"></div><div class="f2"></div><i class="cn a"></i><i class="cn b"></i><i class="cn c"></i><i class="cn d"></i>'
+                                 f'<div class="hd"><span class="sn">{SN.get(sid, "")}</span><span class="t">فیزیا : {GN}</span><span class="sp"></span><span class="r t">ئامادەکردنی م. ڕزگار سعید</span></div><div class="hr1"></div><div class="hr2"></div>'
+                                 f'<div class="tab"><span>{k}</span></div><div class="fr1"></div><div class="fr2"></div><div class="ft">{FT[grade]}</div><div class="seal">{no}</div></div>')
+                else:
+                    pages.append(f'<div class="pg" style="--sa:{th[0]};--sb:{th[1]}"><div class="hd"><span class="t">فیزیا : {GN}</span><span class="m t">|| {k}</span><span class="ln"></span><span class="r t">ئامادەکردنی م. ڕزگار سعید</span></div>'
+                                 f'<div class="body"></div><div class="ft">{FT[grade]}<span class="num">{no}</span></div></div>')
                 no += 1
         tp = f'{HERE}/tmp/tpl_{TAG}.html'
-        open(tp, 'w').write(TPL.replace('@@PAGES@@', ''.join(pages)))
+        open(tp, 'w').write((TPL11 if grade == '11' else TPL).replace('@@PAGES@@', ''.join(pages)))
         pg = await br.new_page()
         await pg.goto(f'{BASE}/export/tmp/tpl_{TAG}.html')
         await pg.wait_for_timeout(800)

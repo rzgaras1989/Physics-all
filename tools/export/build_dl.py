@@ -3,7 +3,7 @@ import json, re, os, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
 grade = sys.argv[1]
-SECS = [f's{i}' for i in range(1, 8)]
+SECS = [f'k{i}' for i in range(1, 9)] if grade == '11' else [f's{i}' for i in range(1, 8)]
 def txt(h): return re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', '', h or '')).strip()
 jobs, man = [], {'grade': grade, 'sections': []}
 for sid in SECS:
