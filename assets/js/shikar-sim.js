@@ -85,7 +85,11 @@ export const simIcon = ICON;
 
 export function mountSim(wrap, { cv, VW, VH }) {
   const stage = $('.sk-stage', wrap);
-  let win = null, fr = null, sheet = null, big = null, bg = null, bgAt = 0, name = '';
+  let win = null, fr = null, vp = null, sheet = null, big = null, bg = null, bgAt = 0, name = '';
+  // The animation thinks it runs on a screen of VPW css pixels wide (the shape follows the window): 800 / 1000 / 640 wide pictures
+  // like a landscape phone; 0 = the real size of the window (portrait). The window then scales it down to fit.
+  const PRE = [800, 1000, 640, 0];
+  let vpw = (() => { try { const g = localStorage.getItem('pa.simvw'), v = +g; return g != null && PRE.includes(v) ? v : 800; } catch (e) { return 800; } })();
   const stW = () => stage.clientWidth, stH = () => stage.clientHeight;
   const clampRect = () => {
     if (!win) return;
@@ -94,7 +98,18 @@ export function mountSim(wrap, { cv, VW, VH }) {
     const l = Math.min(Math.max(win._l, 0), W - w), t = Math.min(Math.max(win._t, 0), H - hh);
     Object.assign(win.style, { left: l + 'px', top: t + 'px', width: w + 'px', height: hh + 'px' });
     win._l = l; win._t = t; win._w = w; win._h = hh;
+    applyVp();
   };
+  function applyVp() {
+    if (!win || !fr || !vp) return;
+    const pw = vp.clientWidth, ph = vp.clientHeight;
+    if (pw < 10 || ph < 10) return;
+    const sc = vpw ? pw / vpw : 1;
+    fr.style.width = (vpw || pw) + 'px';
+    fr.style.height = (ph / sc) + 'px';
+    fr.style.transform = sc === 1 ? '' : 'scale(' + sc + ')';
+    const b = $('.vw', win); if (b) b.textContent = vpw ? '↔' + vpw : '↔ 1:1';
+  }
   const place = (l, t, w, hh) => { win._l = l; win._t = t; win._w = w; win._h = hh; clampRect(); };
   const ro = new ResizeObserver(() => clampRect());
   ro.observe(stage);
@@ -102,16 +117,16 @@ export function mountSim(wrap, { cv, VW, VH }) {
   function closeWin() {
     if (!win) return;
     try { fr.srcdoc = ''; } catch (e) { /* closing */ }
-    win.remove(); win = null; fr = null; big = null; bg = null;
+    win.remove(); win = null; fr = null; vp = null; big = null; bg = null;
   }
   function openHtml(nm, html) {
     closeWin();
     name = nm;
-    win = h(`<div class="sk-sim"><div class="bar"><span class="t">${esc(nm)}</span><button class="rl" aria-label="دووبارە">↺</button><button class="fl" aria-label="پڕ شاشە">⛶</button><button class="xx" aria-label="داخستن">✕</button></div><iframe allow="autoplay; fullscreen; clipboard-write"></iframe><i class="rs"></i></div>`);
-    fr = $('iframe', win);
+    win = h(`<div class="sk-sim"><div class="bar"><span class="t">${esc(nm)}</span><button class="vw" aria-label="پانی شاشە"></button><button class="rl" aria-label="دووبارە">↺</button><button class="fl" aria-label="پڕ شاشە">⛶</button><button class="xx" aria-label="داخستن">✕</button></div><div class="vp"><iframe allow="autoplay; fullscreen; clipboard-write"></iframe></div><i class="rs"></i></div>`);
+    fr = $('iframe', win); vp = $('.vp', win);
     fr.srcdoc = withShim(html);
     stage.appendChild(win);
-    const W = stW(), H = stH(), w = Math.min(W - 16, 520), hh = Math.min(H * .52, w * 1.05);
+    const W = stW(), H = stH(), w = Math.min(W - 16, 520), hh = vpw ? 30 + w * 9 / 16 : Math.min(H * .52, w * 1.05);
     place((W - w) / 2, H - hh - 10, w, hh);
     // drag by the bar
     const bar = $('.bar', win);
@@ -131,6 +146,11 @@ export function mountSim(wrap, { cv, VW, VH }) {
     const endRz = () => { rz = null; };
     rs.addEventListener('pointerup', endRz); rs.addEventListener('pointercancel', endRz);
     $('.xx', win).onclick = closeWin;
+    $('.vw', win).onclick = () => {
+      vpw = PRE[(PRE.indexOf(vpw) + 1) % PRE.length];
+      try { localStorage.setItem('pa.simvw', String(vpw)); } catch (e) { /* private mode */ }
+      applyVp(); bg = null;
+    };
     $('.rl', win).onclick = () => { const s = fr.srcdoc; fr.srcdoc = ''; setTimeout(() => { if (fr) fr.srcdoc = s; }, 60); };
     $('.fl', win).onclick = () => {
       if (big) { place(big.l, big.t, big.w, big.h); big = null; }
@@ -198,9 +218,11 @@ export function mountSim(wrap, { cv, VW, VH }) {
     if (!doc || !doc.body || !w_) return;
     const cb = cv.getBoundingClientRect(), fb = fr.getBoundingClientRect();
     if (cb.width < 10 || fb.width < 10) return;
+    const sf = fb.width / (fr.offsetWidth || fb.width);                    // the animation sits in a scaled-down virtual screen
+    const sr = (r) => ({ left: r.left * sf, top: r.top * sf, right: r.right * sf, bottom: r.bottom * sf, width: r.width * sf, height: r.height * sf });
     const items = [];
     for (const c of doc.querySelectorAll('canvas')) {
-      const r = c.getBoundingClientRect();
+      const r = sr(c.getBoundingClientRect());
       if (r.width < 24 || r.height < 24 || r.right <= 0 || r.bottom <= 0 || r.left >= fb.width || r.top >= fb.height) continue;
       const cs = w_.getComputedStyle(c);
       if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity === 0) continue;
@@ -222,7 +244,7 @@ export function mountSim(wrap, { cv, VW, VH }) {
     g.save(); rr(g, dx, dy, uw * sc, uh * sc, 14); g.clip();
     const b = backdrop(w_, big_.c);
     if (b.g && b.el) {
-      const er = b.el.getBoundingClientRect(), X = mx(er.left), Y = my(er.top), Wd = er.width * sc, Hd = er.height * sc;
+      const er = sr(b.el.getBoundingClientRect()), X = mx(er.left), Y = my(er.top), Wd = er.width * sc, Hd = er.height * sc;
       const a = b.g.ang * Math.PI / 180, ux = Math.sin(a), uy = -Math.cos(a), len = Math.abs(Wd * ux) + Math.abs(Hd * uy), cx = X + Wd / 2, cy = Y + Hd / 2;
       const gr = g.createLinearGradient(cx - ux * len / 2, cy - uy * len / 2, cx + ux * len / 2, cy + uy * len / 2);
       try { b.g.stops.forEach((q) => gr.addColorStop(Math.min(1, Math.max(0, q.p)), q.c)); } catch (e) { gr.addColorStop(0, '#222'); gr.addColorStop(1, '#222'); }
