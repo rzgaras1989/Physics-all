@@ -20,8 +20,8 @@ W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 M_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/math'
 FONT = 'Sarchia_Jihad'                      # the family name inside his font file (47_Sarchia_Jihad.ttf); the font itself is embedded in every Word file
 MFONT = 'Cambria Math'
-BASE = 13  # pt: body text in Sarchia Jihad
-HEAD = 15  # pt: headings
+BASE = 14  # pt: body text in Sarchia Jihad
+HEAD = 16  # pt: headings
 SMALL = 10  # pt: header / footer / contents
 # light colours only (dark fills print badly) -- one family per grade: (accent text, accent line, soft tint)
 PAL = {'10': ('2A74B8', '4AA3DF', 'E3F1FB'), '11': ('1F8A5B', '3DBB85', 'DEF4E9')}      # cover / contents; every part has its own family (partpal.py)
@@ -96,7 +96,7 @@ set_fonts(st.element.get_or_add_rPr())
 rp = st.element.get_or_add_rPr()
 rp.append(el('w:szCs', val=BASE * 2))
 pf = st.paragraph_format
-pf.space_after = Pt(1.5); pf.space_before = Pt(0); pf.line_spacing = 1.15
+pf.space_after = Pt(1.5); pf.space_before = Pt(0); pf.line_spacing = 0.833      # the reference book: 16.4 pt lines for 14 pt Sarchia Jihad (= 0.8 x the natural height)
 # default paragraph properties: right-to-left
 ppd = st.element.get_or_add_pPr(); ppd.append(el('w:bidi'))
 # document defaults for complex script language
@@ -168,8 +168,80 @@ def leaf_colors(m, default):
     return res
 
 
+UNIT1 = set('m s g N J W K C A V T Ω'.split())
+UNITM = set('kg cm mm km mg ms mol Pa Hz eV cal kW MJ kJ mL nm μm µm ml cd min rad Wb Bq Gy kPa atm kN μF mF μC mC nC pF μs ns kV mV mA μA kΩ MΩ mT μT μg ng dm pm fm kHz MHz GHz kWh'.split())
+LINKS = set('°℃·⋅∙./')
+
+
+def _txt(e): return ''.join(e.itertext()).strip()
+
+
+def _unit_tree(e):
+    """True if every letter-token (mi) inside e is a unit symbol and there is no number: a fraction like J / kg.degC"""
+    mis = [x for x in e.iter() if isinstance(x.tag, str) and x.tag == 'mi']
+    return bool(mis) and not any(isinstance(x.tag, str) and x.tag == 'mn' for x in e.iter()) and all(_txt(x) in UNIT1 or _txt(x) in UNITM for x in mis)
+
+
+def _upright(e):
+    for x in e.iter():
+        if isinstance(x.tag, str) and x.tag == 'mi': x.set('mathvariant', 'normal')
+
+
+def _unwrap(e):
+    while e is not None and e.tag == 'mrow':
+        ks = [c for c in e if isinstance(c.tag, str)]
+        if len(ks) != 1: break
+        e = ks[0]
+    return e
+
+
+def _chain(parent, chain):
+    kids = [k for k in parent if isinstance(k.tag, str)]
+    i = 0
+    while i < len(kids):
+        k = kids[i]; t = k.tag; step = 1
+        if t == 'mn': chain = True
+        elif t == 'mspace': pass
+        elif t == 'mo': chain = chain and (_txt(k) in LINKS or _txt(k) == '')
+        elif t == 'mi':
+            x = _txt(k)
+            done = False
+            if chain:
+                for L in (3, 2):                               # k g -> kg, P a -> Pa, H z -> Hz (the units are stored letter by letter)
+                    seq = kids[i:i + L]
+                    if len(seq) == L and all(c.tag == 'mi' and len(_txt(c)) == 1 for c in seq) and ''.join(_txt(c) for c in seq) in UNITM:
+                        for c in seq: c.set('mathvariant', 'normal')
+                        step = L; done = True; break
+            if not done:
+                nxt = kids[i + 1] if i + 1 < len(kids) else None
+                lone = x in UNIT1 and not (nxt is not None and nxt.tag == 'mi' and _txt(nxt) not in UNIT1 and _txt(nxt) not in UNITM)
+                if chain and (lone or x in UNITM): k.set('mathvariant', 'normal')
+                else: chain = False
+        elif t in ('msup', 'msub', 'msubsup'):
+            base = _unwrap(next((c for c in k if isinstance(c.tag, str)), None))
+            if base is None: chain = False
+            elif base.tag == 'mi' and chain and (_txt(base) in UNIT1 or _txt(base) in UNITM): base.set('mathvariant', 'normal')
+            elif base.tag == 'mn' or (base.tag == 'mrow' and any(isinstance(c.tag, str) and c.tag == 'mn' for c in base)): chain = True
+            else: chain = False
+        elif t == 'mfrac':
+            if chain and _unit_tree(k): _upright(k)
+            else: chain = False
+        elif t == 'mrow': chain = _chain(k, chain)
+        else: chain = False
+        i += step
+    return chain
+
+
+def mark_units(m):
+    """his book: a unit (kg, m, N, J/kg.degC ...) stands upright, only the letters of quantities are slanted"""
+    _chain(m, False)
+    return m
+
+
+
 def omml(m, color=None, size=None, display=False):
     """m: lxml <math> element (parsed with the html parser)"""
+    mark_units(m)
     cols = leaf_colors(m, color)
     x = etree.tostring(m, method='xml', with_tail=False).decode()
     x = re.sub(r'<math\b', '<math xmlns="http://www.w3.org/1998/Math/MathML"', x, count=1)
@@ -182,6 +254,13 @@ def omml(m, color=None, size=None, display=False):
         root = etree.fromstring(f'<root xmlns:m="{M_NS}" xmlns:w="{W_NS}">{x}</root>')
     except etree.XMLSyntaxError as e:
         print('omml bad xml', e); return None
+    for bx in list(root.iter(f'{{{M_NS}}}box')):               # <m:box> wrappers (from <mrow>) hide the whole formula in LibreOffice: unwrap them
+        if bx.find(f'{{{M_NS}}}boxPr') is not None: continue
+        es = bx.findall(f'{{{M_NS}}}e')
+        if len(es) != 1 or len(bx) != 1: continue
+        par = bx.getparent(); at = par.index(bx)
+        for k, ch in enumerate(list(es[0])): par.insert(at + k, ch)
+        par.remove(bx)
     runs = list(root.iter(f'{{{M_NS}}}r'))
     full = [r for r in runs if (r.find(f'{{{M_NS}}}t') is not None and (r.find(f'{{{M_NS}}}t').text or '') != '')]
     use = cols if len(cols) == len(full) else None
@@ -224,15 +303,15 @@ S_HEAD = {1: 'Heading1', 2: 'Heading2', 3: 'Heading3'}
 S_QUEST, S_EQ, S_FIG, S_ALAB, S_ATXT = 'PAQuestion', 'PAEquation', 'PAFigure', 'PAAnswerLabel', 'PAAnswerText'
 # effective values: twips for spacing, half-points for size, line in 240ths (auto)
 SPEC = {
-    None:      dict(before=0, after=30, line=276, sz=BASE * 2, b=False, jc=None, keepNext=False, keepLines=False),
-    S_HEAD[1]: dict(before=220, after=100, line=276, sz=HEAD * 2, b=True, jc=None, keepNext=True, keepLines=True),
-    S_HEAD[2]: dict(before=160, after=80, line=276, sz=HEAD * 2, b=True, jc=None, keepNext=True, keepLines=True),
-    S_HEAD[3]: dict(before=140, after=60, line=276, sz=HEAD * 2, b=True, jc=None, keepNext=True, keepLines=True),
-    S_QUEST:   dict(before=0, after=30, line=276, sz=BASE * 2, b=False, jc=None, keepNext=False, keepLines=False),
-    S_EQ:      dict(before=40, after=40, line=276, sz=BASE * 2, b=False, jc='center', keepNext=False, keepLines=True),
-    S_FIG:     dict(before=80, after=80, line=276, sz=BASE * 2, b=False, jc='center', keepNext=False, keepLines=True),
+    None:      dict(before=0, after=30, line=200, sz=BASE * 2, b=False, jc=None, keepNext=False, keepLines=False),
+    S_HEAD[1]: dict(before=220, after=100, line=240, sz=HEAD * 2, b=True, jc=None, keepNext=True, keepLines=True),
+    S_HEAD[2]: dict(before=160, after=80, line=240, sz=HEAD * 2, b=True, jc=None, keepNext=True, keepLines=True),
+    S_HEAD[3]: dict(before=140, after=60, line=240, sz=HEAD * 2, b=True, jc=None, keepNext=True, keepLines=True),
+    S_QUEST:   dict(before=0, after=30, line=200, sz=BASE * 2, b=False, jc=None, keepNext=False, keepLines=False),
+    S_EQ:      dict(before=40, after=40, line=240, sz=BASE * 2, b=False, jc='center', keepNext=False, keepLines=True),
+    S_FIG:     dict(before=80, after=80, line=240, sz=BASE * 2, b=False, jc='center', keepNext=False, keepLines=True),
     S_ALAB:    dict(before=0, after=20, line=240, sz=19, b=True, jc=None, keepNext=True, keepLines=False),
-    S_ATXT:    dict(before=0, after=30, line=259, sz=BASE * 2, b=False, jc=None, keepNext=False, keepLines=False),
+    S_ATXT:    dict(before=0, after=30, line=200, sz=BASE * 2, b=False, jc=None, keepNext=False, keepLines=False),
 }
 
 
@@ -274,7 +353,7 @@ def setup_styles():
     for e in new: root.append(e)
     # the Normal style must hold exactly the SPEC values
     nm = root.find(f".//{qn('w:style')}[@{qn('w:styleId')}='Normal']")
-    for sp in nm.findall(qn('w:pPr') + '/' + qn('w:spacing')): sp.attrib.clear(); sp.set(qn('w:before'), '0'); sp.set(qn('w:after'), '30'); sp.set(qn('w:line'), '276'); sp.set(qn('w:lineRule'), 'auto')
+    for sp in nm.findall(qn('w:pPr') + '/' + qn('w:spacing')): sp.attrib.clear(); sp.set(qn('w:before'), '0'); sp.set(qn('w:after'), '30'); sp.set(qn('w:line'), str(SPEC[None]['line'])); sp.set(qn('w:lineRule'), 'auto')
     rpr = nm.find(qn('w:rPr'))
     for t_ in ('sz', 'szCs'):
         for e in rpr.findall(qn('w:' + t_)): rpr.remove(e)
@@ -420,10 +499,13 @@ SIMPLE = {'mrow', 'mi', 'mn', 'mo', 'mtext', 'mspace'}
 
 
 def math_simple(m):
+    """a label / plain text written in <math>: Kurdish words and bare spaces stay ordinary text.  Every other formula, quantity or unit
+    (numbers with units, symbols, fractions, ...) becomes a real Word equation (OMML) -- as in his book."""
     for e in m.iter():
         if e is m or not isinstance(e.tag, str): continue
         if e.tag not in SIMPLE: return False
-    return True
+    txt = ''.join(m.itertext())
+    return bool(ARAB.search(txt)) or not txt.strip()
 
 
 def math_runs(m):
@@ -632,26 +714,74 @@ def spacer(cont, pt=3):
     r = p.add_run(' '); r.font.size = Pt(2)
 
 
+def do_boxrow(boxes, cont, ctx):
+    """2-3 boxes in ONE row (a table without borders, every cell holds one box)"""
+    n = len(boxes)
+    t = make_table(cont, 1, n, ctx.width_cm)
+    cw = ctx.width_cm / n
+    set_col_width(t, [cw] * n)
+    t.rows[0]._tr.get_or_add_trPr().append(el('w:cantSplit'))
+    for i, bx in enumerate(boxes):
+        c = t.cell(0, i)
+        cell_margins(c, 0, 0, 40, 40); tc_sort(c); mark_fresh(c)
+        sub = copy.copy(ctx); sub.width_cm = cw - 0.2
+        do_box(bx, c, sub)
+        fill_cell_end(c)
+    spacer(cont, 2)
+
+
 def do_sol(b, cont, ctx):
     th = ctx.th
     ans = b.get('kind') == 'ans'
     col = 'D97706' if ans else th[1]
     fill = 'FFF7F0' if ans else 'F3F8FF'
-    t = make_table(cont, 1, 1, ctx.width_cm)
-    set_col_width(t, [ctx.width_cm])
-    t.rows[0]._tr.get_or_add_trPr().append(el('w:cantSplit'))      # an answer box stays whole on one page
-    bc = t.cell(0, 0)
-    bc._tc.get_or_add_tcPr().append(el('w:shd', val='clear', color='auto', fill=fill))
-    cell_borders(bc, col, 8); cell_margins(bc, 25, 45, 120, 120); tc_sort(bc)
-    mark_fresh(bc)
-    lp = new_par(bc, None, keep_next=True, after=1, before=0)
-    lp.paragraph_format.line_spacing = 1.0
-    use_style(lp, S_ALAB)
-    add_run(lp, '\u00a0' + (b.get('label') or ('وەڵام' if ans else 'شیکار')) + '\u00a0', color='FFFFFF', bold=True, size=9.5, shd=col)
-    sub = copy.copy(ctx); sub.width_cm = ctx.width_cm - 0.5
-    render(b['kids'], bc, sub)
-    fill_cell_end(bc)
-    for p in bc.paragraphs[1:]:                          # tighter lines inside the box (the PDF box is compact)
+    label = '\u00a0' + (b.get('label') or ('وەڵام' if ans else 'شیکار')) + '\u00a0'
+    if PM and ctx.width_cm > 10:                          # page-parity mode: the label stands BESIDE the box (as in the PDF), not on top of it
+        LW = 1.35
+        t = make_table(cont, 1, 2, ctx.width_cm)
+        set_col_width(t, [LW, ctx.width_cm - LW])
+        t.rows[0]._tr.get_or_add_trPr().append(el('w:cantSplit'))
+        lc, bc = t.cell(0, 0), t.cell(0, 1)
+        for c in (lc, bc): tc_sort(c)
+        lc._tc.get_or_add_tcPr().append(el('w:vAlign', val='top'))
+        cell_margins(lc, 20, 0, 0, 30)
+        mark_fresh(lc)
+        lp = lc.paragraphs[0]
+        pp = lp.paragraph_format; pp.space_after = Pt(0); pp.space_before = Pt(0); pp.line_spacing = 1.0
+        lc._fresh = False
+        use_style(lp, S_ALAB)
+        add_run(lp, label, color='FFFFFF', bold=True, size=9.5, shd=col)
+        bc._tc.get_or_add_tcPr().append(el('w:shd', val='clear', color='auto', fill=fill))
+        cell_borders(bc, col, 8); cell_margins(bc, 20, 35, 110, 110)
+        mark_fresh(bc)
+        sub = copy.copy(ctx); sub.width_cm = ctx.width_cm - LW - 0.4
+        kids, k = b['kids'], 0
+        while k < len(kids):
+            if kids[k]['t'] == 'box' and k + 1 < len(kids) and kids[k + 1]['t'] == 'box':     # the "given" boxes stand side by side (as in the PDF)
+                j = k
+                while j < len(kids) and kids[j]['t'] == 'box' and j - k < 3: j += 1
+                do_boxrow(kids[k:j], bc, sub); k = j
+            else:
+                render([kids[k]], bc, sub); k += 1
+        fill_cell_end(bc)
+        first = 0
+    else:
+        t = make_table(cont, 1, 1, ctx.width_cm)
+        set_col_width(t, [ctx.width_cm])
+        t.rows[0]._tr.get_or_add_trPr().append(el('w:cantSplit'))      # an answer box stays whole on one page
+        bc = t.cell(0, 0)
+        bc._tc.get_or_add_tcPr().append(el('w:shd', val='clear', color='auto', fill=fill))
+        cell_borders(bc, col, 8); cell_margins(bc, 25, 45, 120, 120); tc_sort(bc)
+        mark_fresh(bc)
+        lp = new_par(bc, None, keep_next=True, after=1, before=0)
+        lp.paragraph_format.line_spacing = 1.0
+        use_style(lp, S_ALAB)
+        add_run(lp, label, color='FFFFFF', bold=True, size=9.5, shd=col)
+        sub = copy.copy(ctx); sub.width_cm = ctx.width_cm - 0.5
+        render(b['kids'], bc, sub)
+        fill_cell_end(bc)
+        first = 1
+    for p in bc.paragraphs[first:]:                      # tighter lines inside the box (the PDF box is compact)
         ps_ = p._p.pPr.find(qn('w:pStyle')) if p._p.pPr is not None else None
         sid_ = ps_.get(qn('w:val')) if ps_ is not None else None
         if sid_ in (None, S_QUEST):
@@ -766,14 +896,15 @@ def plan(blocks, ctx):
         if is_small(b) and ctx.width_cm > 10:
             d = pic_dims(b['id'], ctx, ctx.width_cm * 0.44)
             nx = blocks[i + 1] if i + 1 < n else None
+            if nx is not None and nx.get('pg') is not None: nx = None
             if d and nx is not None and nx['t'] == 'p' and btext(nx):
                 tw = ctx.width_cm - d[0] - 0.8
                 ps = []; est = 0; k = i + 1
-                while k < n and blocks[k]['t'] == 'p' and btext(blocks[k]) and len(ps) < 4:
+                while k < n and blocks[k]['t'] == 'p' and btext(blocks[k]) and len(ps) < 4 and (k == i + 1 or blocks[k].get('pg') is None):
                     if ps and (STRONG.match(btext(blocks[k])) or est >= d[1]): break
                     ps.append(blocks[k]); est += est_h(blocks[k], tw); k += 1
                 items.append(('row', b, ps, True)); i = k; continue
-            if d and items and items[-1][0] == 'blk' and items[-1][1]['t'] == 'p' and btext(items[-1][1]):
+            if d and items and items[-1][0] == 'blk' and items[-1][1]['t'] == 'p' and btext(items[-1][1]) and b.get('pg') is None:
                 pv = items.pop()[1]; items.append(('row', b, [pv], False)); i += 1; continue
         items.append(('blk', b)); i += 1
     return items
@@ -851,21 +982,137 @@ def page_break_before(elems):
         return
 
 
+def _first_block(it):
+    """the block of a plan item that comes FIRST in the book"""
+    if it[0] == 'blk': return it[1]
+    return it[1] if it[3] else (it[2][0] if it[2] else it[1])
+
+
 def render(blocks, cont, ctx, flow=False):
     if flow:
         items = plan(blocks, ctx)
         keep = unit_keep(items)
+        units = []                                                   # [(pg, [top-level elements])]  (page-parity mode)
+        cur = None
         for idx, it in enumerate(items):
             n0 = _count(cont); fresh = getattr(cont, '_fresh', False)
+            fb = _first_block(it)
+            if PM:
+                if fb.get('pg') is not None or cur is None:
+                    cur = [fb.get('pg') if fb.get('pg') is not None else fb.get('upg'), [], fb.get('pg') is not None]
+                    units.append(cur)
             if it[0] == 'row': do_row(it[1], it[2], it[3], cont, ctx)
             else: render_one(it[1], cont, ctx)
-            if idx in keep: keep_next_on(_new_children(cont, n0, fresh))
-            if it[0] == 'blk' and it[1].get('pb'): page_break_before(_new_children(cont, n0, fresh))
+            new = _new_children(cont, n0, fresh)
+            if PM: cur[1].extend(new)
+            nxt_unit = PM and idx + 1 < len(items) and _first_block(items[idx + 1]).get('pg') is not None
+            if idx in keep and not nxt_unit: keep_next_on(new)
+            if not PM and it[0] == 'blk' and it[1].get('pb'): page_break_before(new)
+        if PM: finish_units(units, ctx)
         return
     for b in blocks:
         n0 = _count(cont); fresh = getattr(cont, '_fresh', False)
         render_one(b, cont, ctx)
-        if b.get('pb'): page_break_before(_new_children(cont, n0, fresh))
+        if b.get('pb') and not PM: page_break_before(_new_children(cont, n0, fresh))
+
+
+def finish_units(units, ctx):
+    """every unit = one page of the reference book: a page break before it, and its size fitted to the page (ZW from calibrate_docx.py)"""
+    for k, (pg, elems, started) in enumerate(units):
+        if not elems: continue
+        if k > 0 and started: page_break_before(elems)
+        zw = ZW.get(str(pg), {})
+        z, fz, tight = zw.get('z', 1.0), zw.get('fz', 1.0), zw.get('tight', False)
+        if z != 1.0 or fz != 1.0 or tight: scale_unit(elems, z, fz, tight)
+        if UMARK and started: mark_unit(elems, pg)
+        if os.environ.get('NOMATH'):                                 # calibration in LibreOffice: its formula objects ignore the run size, so the formulas are left out and counted
+            cnt = 0
+            for e in elems:
+                cnt += len(list(e.iter(f'{{{M_NS}}}f'))) + len(list(e.iter(f'{{{M_NS}}}mr')))
+                for om in list(e.iter(f'{{{M_NS}}}oMath')):
+                    pr = om.getparent()
+                    if pr is not None and pr.tag != f'{{{M_NS}}}oMathPara': pr.remove(om)
+                for om in list(e.iter(f'{{{M_NS}}}oMathPara')):
+                    pr = om.getparent()
+                    if pr is not None: pr.remove(om)
+            cf = os.environ.get('CNTFILE')
+            if cf:
+                dd = json.load(open(cf)) if os.path.exists(cf) else {}
+                dd[str(pg)] = cnt
+                json.dump(dd, open(cf, 'w'))
+
+
+def mark_unit(elems, pg):
+    for e in elems:
+        p = e if e.tag == qn('w:p') else next(e.iter(qn('w:p')), None)
+        if p is None: continue
+        r = parse_xml(f'<w:r xmlns:w="{W_NS}"><w:rPr><w:color w:val="FFFFFF"/><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr><w:t>zqU{pg}zq</w:t></w:r>')
+        ppr = p.find(qn('w:pPr'))
+        if ppr is not None: ppr.addnext(r)
+        else: p.insert(0, r)
+        return
+
+
+def scale_unit(elems, z, fz=1.0, tight=False):
+    """the text of a unit gets the factor z, its pictures z*fz; `tight` = smaller line / paragraph gaps (the same ladder as print.js)"""
+    Wq = qn
+    gap = 0.6 if tight else 1.0
+    def sz_of(p, rpr):
+        e = rpr.find(Wq('w:sz')) if rpr is not None else None
+        if e is not None: return int(e.get(Wq('w:val')))
+        ppr = p.find(Wq('w:pPr')); st = None
+        if ppr is not None and ppr.find(Wq('w:pStyle')) is not None: st = ppr.find(Wq('w:pStyle')).get(Wq('w:val'))
+        return SPEC.get(st, SPEC[None])['sz']
+    def set_sz(rpr, v):
+        for t_ in ('sz', 'szCs'):
+            e = rpr.find(Wq('w:' + t_))
+            if e is None: e = etree.SubElement(rpr, Wq('w:' + t_))
+            e.set(Wq('w:val'), str(v))
+    for e in elems:
+        for p in ([e] if e.tag == Wq('w:p') else list(e.iter(Wq('w:p')))):
+            ppr = p.find(Wq('w:pPr'))
+            if ppr is None: ppr = etree.Element(Wq('w:pPr')); p.insert(0, ppr)
+            st = ppr.find(Wq('w:pStyle')); st = st.get(Wq('w:val')) if st is not None else None
+            spec = SPEC.get(st, SPEC[None])
+            sp = ppr.find(Wq('w:spacing'))
+            if sp is None: sp = etree.SubElement(ppr, Wq('w:spacing'))
+            rule = sp.get(Wq('w:lineRule'), 'auto')
+            if sp.get(Wq('w:scaled')) is None:
+                for a, dflt in (('before', spec['before']), ('after', spec['after'])):
+                    v = int(sp.get(Wq('w:' + a), dflt)); sp.set(Wq('w:' + a), str(max(0, int(round(v * z * gap)))))
+                ln = int(sp.get(Wq('w:line'), spec['line']))
+                if rule == 'auto':
+                    sp.set(Wq('w:line'), str(int(round(ln * (0.94 if tight else 1.0)))))
+                else:
+                    sp.set(Wq('w:line'), str(max(10, int(round(ln * z)))))
+                sp.set(Wq('w:lineRule'), rule)
+            prp = ppr.find(Wq('w:rPr'))                                  # the paragraph mark sets the height of an empty / math line
+            if prp is None: prp = etree.SubElement(ppr, Wq('w:rPr'))
+            set_sz(prp, max(6, int(round(sz_of(p, prp) * z))))
+            for cp in p.iter(f'{{{M_NS}}}ctrlPr'):
+                crp = cp.find(Wq('w:rPr'))
+                if crp is None: crp = etree.SubElement(cp, Wq('w:rPr'))
+                set_sz(crp, max(6, int(round(sz_of(p, crp) * z))))
+            for r in list(p.iter(Wq('w:r'))) + list(p.iter(f'{{{M_NS}}}r')):
+                rpr = r.find(Wq('w:rPr'))
+                if rpr is None:
+                    rpr = etree.Element(Wq('w:rPr'))
+                    mr = r.find(f'{{{M_NS}}}rPr')
+                    if mr is not None: mr.addnext(rpr)
+                    else: r.insert(0, rpr)
+                base = sz_of(p, rpr)
+                set_sz(rpr, max(6, int(round(base * z))))
+    for e in elems:
+        zz = z * fz
+        for ext in e.iter('{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}extent'):
+            ext.set('cx', str(int(int(ext.get('cx')) * zz))); ext.set('cy', str(int(int(ext.get('cy')) * zz)))
+        for ext in e.iter('{http://schemas.openxmlformats.org/drawingml/2006/main}ext'):
+            if ext.get('cx') is not None: ext.set('cx', str(int(int(ext.get('cx')) * zz))); ext.set('cy', str(int(int(ext.get('cy')) * zz)))
+        for m_ in e.iter(Wq('w:tcMar')):
+            for c in m_:
+                if c.get(Wq('w:w')): c.set(Wq('w:w'), str(int(int(c.get(Wq('w:w'))) * z)))
+        for h_ in e.iter(Wq('w:trHeight')):
+            if h_.get(Wq('w:val')): h_.set(Wq('w:val'), str(int(int(h_.get(Wq('w:val'))) * z)))
 
 
 def render_one(b, cont, ctx):
@@ -1031,7 +1278,7 @@ def page_setup(sec):
     sec.page_width = Mm(210); sec.page_height = Mm(297)
     # print-safe + spiral binding: mirrored margins.  The section is LTR, so on odd pages left = pgMar.left (the free edge, 12 mm) and right = pgMar.right
     # (the spine side of an RTL booklet, 17 mm); on even pages the two swap.  The frame is >= 9 mm from the paper edge, the text >= 12 mm.
-    sec.top_margin = Mm(17.5); sec.bottom_margin = Mm(17.2)
+    sec.top_margin = Mm(17.5); sec.bottom_margin = Mm(17.2 + float(os.environ.get('CALPAD', '0')))   # CALPAD: safety strip used only by the LibreOffice calibration
     sec.left_margin = Mm(OUT_W); sec.right_margin = Mm(INN_W)
     sec.header_distance = Mm(9.7); sec.footer_distance = Mm(9.5)
 
@@ -1061,8 +1308,22 @@ def ptxt(h):
     return re.sub(r'\s+', ' ', re.sub(r'ـ+', '', re.sub(r'<[^>]+>', '', h or ''))).strip()
 
 
+# page parity with the reference book (pagemap/pm<grade>.json): the first block of every page of the reference carries `pg`
+PMF = f'{HERE}/pagemap/pm{grade}.json'
+PM = json.load(open(PMF)) if os.path.exists(PMF) and not os.environ.get('NOPM') else None
+ZWF = os.environ.get('ZWFILE') or f'{HERE}/pagemap/zw{grade}.json'
+ZW = json.load(open(ZWF)) if PM and os.path.exists(ZWF) else {}       # per unit: z (text size), fz (picture factor), tight
+UMARK = bool(os.environ.get('UMARK'))                                    # calibration only: an invisible marker at the start of every unit
+
+
 def data_of(sid):
-    return json.load(open(f'{HERE}/data/{"g11_" if grade == "11" else ""}{sid}.json'))['blocks']
+    bl = json.load(open(f'{HERE}/data/{"g11_" if grade == "11" else ""}{sid}.json'))['blocks']
+    if PM:
+        st = {x['id']: x['pg'] for x in PM['starts']}
+        for b in bl:
+            b['upg'] = PM['pages'].get(b['id'])
+            if b['id'] in st: b['pg'] = st[b['id']]
+    return bl
 
 
 def toc_rows():
