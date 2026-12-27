@@ -191,7 +191,8 @@ export function fitInline(p, min) {
     return x || 0;
   };
   ms.forEach((m) => {
-    const w = m.getAttribute('display') === 'block' ? contentW(m) : m.getBoundingClientRect().width;
+    // the box of a long inline formula can be clamped to the line while its content runs past the end: measure the content too
+    const w = m.getAttribute('display') === 'block' ? contentW(m) : Math.max(m.getBoundingClientRect().width, contentW(m));
     const ar = around(m), room = avail - ar - (ar ? 10 : 0);
     if (w <= room + 0.5) return;
     const k = (room / w) * 0.97;

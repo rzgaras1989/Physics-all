@@ -27,7 +27,7 @@ SMALL = 10  # pt: header / footer / contents
 PAL = {'10': ('2A74B8', '4AA3DF', 'E3F1FB'), '11': ('1F8A5B', '3DBB85', 'DEF4E9')}      # cover / contents; every part has its own family (partpal.py)
 GOLD = 'F2B632'; GOLD2 = 'F2B632'
 PHONE = '07702111022'
-OUT_W, INN_W = 12, 17                           # text margins (mm): free edge / binding edge
+OUT_W, INN_W = 11, 18                           # text margins (mm): free edge / binding edge
 FT = 'ئامادەیی هەڵگورد ...... پەیمانگای (ژیوا) ...... پەیمانگای (میلان)'   # both grades; «وانیار» no longer exists
 SECNAME = {'s1': 'بەشی یەکەم', 's2': 'بەشی دووەم', 's3': 'بەشی سێیەم', 's4': 'بەشی چوارەم', 's5': 'بەشی پێنجەم', 's6': 'بەشی شەشەم', 's7': 'بەشی حەوتەم'}
 GNAME = {'10': 'پۆلی دەیەمی زانستی', '11': 'پۆلی یازدەیەمی زانستی'}
@@ -110,7 +110,8 @@ if dd is not None:
         lang.set(qn('w:bidi'), 'ckb-IQ')
         set_fonts(rpd)
 
-doc.settings.element.find(qn('w:zoom')).addnext(el('w:mirrorMargins'))     # odd / even pages: the binding margin alternates
+doc.settings.element.find(qn('w:zoom')).addnext(el('w:mirrorMargins'))
+doc.settings.odd_and_even_pages_header_footer = True                          # the page frame picture is mirrored on even pages     # odd / even pages: the binding margin alternates
 sec0 = doc.sections[0]
 sec0.page_width = Mm(210); sec0.page_height = Mm(297)
 
@@ -224,9 +225,9 @@ S_QUEST, S_EQ, S_FIG, S_ALAB, S_ATXT = 'PAQuestion', 'PAEquation', 'PAFigure', '
 # effective values: twips for spacing, half-points for size, line in 240ths (auto)
 SPEC = {
     None:      dict(before=0, after=30, line=276, sz=BASE * 2, b=False, jc=None, keepNext=False, keepLines=False),
-    S_HEAD[1]: dict(before=140, after=60, line=276, sz=HEAD * 2, b=True, jc=None, keepNext=True, keepLines=True),
-    S_HEAD[2]: dict(before=100, after=60, line=276, sz=HEAD * 2, b=True, jc=None, keepNext=True, keepLines=True),
-    S_HEAD[3]: dict(before=100, after=60, line=276, sz=HEAD * 2, b=True, jc=None, keepNext=True, keepLines=True),
+    S_HEAD[1]: dict(before=220, after=100, line=276, sz=HEAD * 2, b=True, jc=None, keepNext=True, keepLines=True),
+    S_HEAD[2]: dict(before=160, after=80, line=276, sz=HEAD * 2, b=True, jc=None, keepNext=True, keepLines=True),
+    S_HEAD[3]: dict(before=140, after=60, line=276, sz=HEAD * 2, b=True, jc=None, keepNext=True, keepLines=True),
     S_QUEST:   dict(before=0, after=30, line=276, sz=BASE * 2, b=False, jc=None, keepNext=False, keepLines=False),
     S_EQ:      dict(before=40, after=40, line=276, sz=BASE * 2, b=False, jc='center', keepNext=False, keepLines=True),
     S_FIG:     dict(before=80, after=80, line=276, sz=BASE * 2, b=False, jc='center', keepNext=False, keepLines=True),
@@ -490,7 +491,7 @@ def do_eq(b, cont, ctx):
 def do_h(b, cont, ctx):
     lv = b.get('lv', 1)
     th = ctx.th
-    p = new_par(cont, ctx, align='c' if b.get('a') == 'c' else None, keep_next=True, keep_lines=True, before=7 if lv == 1 else 5, after=3)
+    p = new_par(cont, ctx, align='c' if b.get('a') == 'c' else None, keep_next=True, keep_lines=True, before={1: 11, 2: 8, 3: 7}[min(max(lv, 1), 3)], after={1: 5, 2: 4, 3: 3}[min(max(lv, 1), 3)])
     use_style(p, S_HEAD[min(max(lv, 1), 3)])
     ppr = p._p.get_or_add_pPr()
     if lv == 1:                                        # light tinted bar: accent frame, gold end
@@ -901,8 +902,8 @@ def set_borders(sec, color):
     sp = sec._sectPr
     for e in sp.findall(qn('w:pgBorders')): sp.remove(e)
     pb = el('w:pgBorders', offsetFrom='text')      # measured from the text: the frame follows the (mirrored) margins and stays clear of the paper edge
-    for side in ('top', 'left', 'bottom', 'right'):
-        pb.append(el('w:' + side, val='double', sz=8, space=4, color=color))
+    for side in ('top', 'left', 'bottom', 'right'):                 # thick outer + thin inner line, 3.5 mm clear of the text (the PDF frame)
+        pb.append(el('w:' + side, val='thickThinSmallGap', sz=12, space=10, color=color))
     mar = sp.find(qn('w:pgMar'))
     mar.addnext(pb)
 
@@ -942,6 +943,7 @@ def hf_table(part, widths_cm, border_side, color):
     for k in kids: tblpr.remove(k)
     for k in sorted(kids, key=lambda k: order.index(etree.QName(k).localname) if etree.QName(k).localname in order else 99): tblpr.append(k)
     set_col_width(t, widths_cm)
+    t.rows[0]._tr.get_or_add_trPr().append(el('w:trHeight', val=352, hRule='exact'))      # 6.2 mm like the PDF header / footer
     cells = []
     for i, c in enumerate(t.rows[0].cells):
         tcpr = c._tc.get_or_add_tcPr()
@@ -972,43 +974,66 @@ def tiny_tail(part, t):
     r = hp.add_run(''); rpr = r._r.get_or_add_rPr(); rpr.append(el('w:sz', val=2)); rpr.append(el('w:szCs', val=2))
 
 
+_DOCPR = [900000]
+
+
+def frame_picture(part, p, th, tl, tr):
+    """the PDF page frame (rounded double frame, soft corner tints) as a full-page picture behind the text, anchored in the header"""
+    import frames
+    path = frames.get(th[0], th[1], tl, tr)
+    run = p.add_run()
+    inl = run.add_picture(path, width=Mm(210), height=Mm(297))._inline
+    _DOCPR[0] += 1
+    WP = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing'
+    anc = parse_xml(
+        f'<wp:anchor xmlns:wp="{WP}" distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="0" behindDoc="1" locked="1" layoutInCell="1" allowOverlap="1">'
+        f'<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH>'
+        f'<wp:positionV relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionV>'
+        f'<wp:extent cx="{inl.extent.cx}" cy="{inl.extent.cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/>'
+        f'<wp:docPr id="{_DOCPR[0]}" name="Page frame {_DOCPR[0]}"/><wp:cNvGraphicFramePr/></wp:anchor>')
+    anc.append(copy.deepcopy(inl.graphic))
+    inl.getparent().replace(inl, anc)
+
+
 def furniture(sec, sid, th, kick, sub='', title=None, numbered=True):
-    """header / footer like the PDF page: [title | part | author] above, [number bubble | school text] below"""
-    sec.header.is_linked_to_previous = False
-    sec.footer.is_linked_to_previous = False
+    """header / footer like the PDF page: [title | part | author] above, [number bubble | school text] below; odd and even pages have the frame
+    picture of their own side (the binding margin alternates)"""
     W = (210 - OUT_W - INN_W) / 10
-    # ---- header
-    ht, hc = hf_table(sec.header, [W * .31, W * .38, W * .31], 'bottom', th[1])
-    add_run(hc[0], f'فیزیا : {GNAME[grade]}', color=th[0], bold=True, size=SMALL - 1)
-    if title is None:
-        add_run(hc[1], '\u00a0' + kick + '\u00a0', color='17233D', bold=True, size=SMALL - 2, shd=GOLD)
-        if sub: add_run(hc[1], '  ' + sub, color='17233D', bold=True, size=SMALL - 1)
-    else:
-        add_run(hc[1], title, color='17233D', bold=True, size=SMALL - 1)
-    hc[1].alignment = WD_ALIGN_PARAGRAPH.CENTER
-    add_run(hc[2], 'ئامادەکردنی م. ڕزگار سعید', color='1A2540', bold=True, size=SMALL - 1.5)
-    hc[2].alignment = WD_ALIGN_PARAGRAPH.RIGHT        # in a right-to-left paragraph "right" is the end = the left edge of the page
-    tiny_tail(sec.header, ht)
-    # ---- footer
-    ft, fc = hf_table(sec.footer, [W * .1, W * .8, W * .1], 'top', th[1])
-    add_run(fc[1], FT, color=th[0], bold=True, size=SMALL - 2)
-    fc[1].alignment = WD_ALIGN_PARAGRAPH.CENTER
-    if numbered:                                       # the contents page carries no number
-        add_run(fc[2], '\u00a0', size=SMALL, shd=th[0])
-        field(fc[2], 'PAGE', color='FFFFFF', sz=22, shd=th[0])
-        add_run(fc[2], '\u00a0', size=SMALL, shd=th[0])
-        fc[2].alignment = WD_ALIGN_PARAGRAPH.RIGHT
-    tiny_tail(sec.footer, ft)
-    set_borders(sec, th[1])
+    for hdr, ftr, (tl, tr) in ((sec.header, sec.footer, (OUT_W, INN_W)), (sec.even_page_header, sec.even_page_footer, (INN_W, OUT_W))):
+        hdr.is_linked_to_previous = False
+        ftr.is_linked_to_previous = False
+        # ---- header
+        ht, hc = hf_table(hdr, [W * .31, W * .38, W * .31], 'bottom', th[1])
+        add_run(hc[0], f'فیزیا : {GNAME[grade]}', color=th[0], bold=True, size=SMALL + 1.5)
+        if title is None:
+            add_run(hc[1], '\u00a0' + kick + '\u00a0', color='17233D', bold=True, size=SMALL, shd=GOLD)
+            if sub: add_run(hc[1], '  ' + sub, color='17233D', bold=True, size=SMALL + 1.5)
+        else:
+            add_run(hc[1], title, color='17233D', bold=True, size=SMALL + 1.5)
+        hc[1].alignment = WD_ALIGN_PARAGRAPH.CENTER
+        add_run(hc[2], 'ئامادەکردنی م. ڕزگار سعید', color='1A2540', bold=True, size=SMALL + 1)
+        hc[2].alignment = WD_ALIGN_PARAGRAPH.RIGHT        # in a right-to-left paragraph "right" is the end = the left edge of the page
+        tiny_tail(hdr, ht)
+        frame_picture(hdr, hdr.paragraphs[-1], th, tl, tr)
+        # ---- footer
+        ft, fc = hf_table(ftr, [W * .1, W * .8, W * .1], 'top', th[1])
+        add_run(fc[1], FT, color=th[0], bold=True, size=SMALL + 0.5)
+        fc[1].alignment = WD_ALIGN_PARAGRAPH.CENTER
+        if numbered:                                       # the contents page carries no number
+            add_run(fc[2], '\u00a0', size=SMALL, shd=th[0])
+            field(fc[2], 'PAGE', color='FFFFFF', sz=22, shd=th[0])
+            add_run(fc[2], '\u00a0', size=SMALL, shd=th[0])
+            fc[2].alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        tiny_tail(ftr, ft)
 
 
 def page_setup(sec):
     sec.page_width = Mm(210); sec.page_height = Mm(297)
     # print-safe + spiral binding: mirrored margins.  The section is LTR, so on odd pages left = pgMar.left (the free edge, 12 mm) and right = pgMar.right
     # (the spine side of an RTL booklet, 17 mm); on even pages the two swap.  The frame is >= 9 mm from the paper edge, the text >= 12 mm.
-    sec.top_margin = Mm(21); sec.bottom_margin = Mm(18.5)
+    sec.top_margin = Mm(17.5); sec.bottom_margin = Mm(17.2)
     sec.left_margin = Mm(OUT_W); sec.right_margin = Mm(INN_W)
-    sec.header_distance = Mm(11); sec.footer_distance = Mm(10)
+    sec.header_distance = Mm(9.7); sec.footer_distance = Mm(9.5)
 
 
 PPR = 'pStyle keepNext keepLines pageBreakBefore framePr widowControl numPr suppressLineNumbers pBdr shd tabs suppressAutoHyphens kinsoku wordWrap overflowPunct topLinePunct autoSpaceDE autoSpaceDN bidi adjustRightInd snapToGrid spacing ind contextualSpacing mirrorIndents suppressOverlap jc textDirection textAlignment textboxTightWrap outlineLvl divId cnfStyle rPr sectPr pPrChange'.split()
@@ -1201,7 +1226,7 @@ def main():
         furniture(sec, sid, pth, kick, sub)
         sp_ = sec._sectPr
         for e in sp_.findall(qn('w:pgNumType')): sp_.remove(e)          # add_section copies the previous section's properties
-        if n == 0 and front: sp_.find(qn('w:pgBorders')).addnext(el('w:pgNumType', start=1))     # the first part is page 1 (cover and contents have no number)
+        if n == 0 and front: sp_.find(qn('w:pgMar')).addnext(el('w:pgNumType', start=1))     # the first part is page 1 (cover and contents have no number)
         width_cm = (210 - OUT_W - INN_W) / 10 - 0.2
         ctx = Ctx(sid, pth, width_cm)
         ctx.newpage = False
@@ -1212,7 +1237,7 @@ def main():
     sort_children(doc.element)
     sort_children(doc.styles.element)
     for sct in doc.sections:
-        for part in (sct.header, sct.footer):
+        for part in (sct.header, sct.footer, sct.even_page_header, sct.even_page_footer):
             strip_fonts(part._element)
             sort_children(part._element)
     cp = doc.core_properties
