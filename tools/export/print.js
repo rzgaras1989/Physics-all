@@ -9,6 +9,7 @@ const THEME = {                                   // light colours (print well):
 const d = await (await fetch(`/export/data/${grade === '11' ? 'g11_' : ''}${sec}.json`)).json();
 const th = q.get('pa') ? ['#' + q.get('pa'), '#' + q.get('pb'), '#' + q.get('ps')] : (THEME[grade] || THEME['10']);     // per-part colour family
 const root = document.documentElement;
+root.classList.add(`g${grade}-${sec}`);
 root.style.setProperty('--hd-a', th[0]); root.style.setProperty('--hd-b', th[1]); root.style.setProperty('--hd-soft', th[2]);
 root.style.setProperty('--hd-ink', th[0]); root.style.setProperty('--sec-a', th[0]); root.style.setProperty('--sec-b', th[1]);
 const txt = (h) => (h || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').replace(/ـ+/g, '').trim();
@@ -24,6 +25,7 @@ const from = +(q.get('from') || 0), to = q.has('to') ? +q.get('to') : d.blocks.l
 const items = d.blocks.slice(from, to).map((b) => ({ b, el: renderBlock(b, ctx) })).filter((x) => x.el);
 const els = items.map((x) => x.el);
 for (const e of els) doc.appendChild(e);
+for (const x of items) { if (x.b.pb) x.el.classList.add('pbk'); if (x.b.keep) x.el.classList.add('kt'); }      // layout flags (layout11.py): new page before / keep together
 // Sarchia Jihad (his book font) is used when the font file is there: body 13 pt, headings 15 pt
 try { const r = await fetch('/export/fonts/SarchiaJihad.ttf', { method: 'HEAD' }); if (r.ok) { root.classList.add('sj'); await document.fonts.load('13px "S Jihad"'); } } catch (e) { /* font file not supplied yet */ }
 if (q.get('sj') === '1') root.classList.add('sj');            // layout test with another font
@@ -56,6 +58,19 @@ function flow(items) {
     if (used.has(i)) continue;
     const it = items[i];
     const fig = it.b;
+    if (it.b.t === 'seq' && it.b.side) {              // a picture to the left of the text blocks that follow it in the same group
+      const ks = [...it.el.children], f0 = it.b.kids[0];
+      const row = document.createElement('div'); row.className = 'frow';
+      const tx = document.createElement('div'); tx.className = 'ftxt';
+      const fg = document.createElement('div'); fg.className = 'ffig';
+      fg.style.width = Math.round(Math.min((f0.w || 300) * 0.75, docW * (it.b.side > 0 && it.b.side < 1 ? it.b.side : 0.44))) + 'px';
+      it.el.parentNode.insertBefore(row, it.el);
+      row.appendChild(tx); row.appendChild(fg);
+      fg.appendChild(ks[0]); ks.slice(1).forEach((k) => tx.appendChild(k));
+      it.el.remove();
+      nodes.push({ el: row, b: { t: 'row', h: T(it.b.kids[1] || {}) } });
+      continue;
+    }
     if (!small(fig)) { nodes.push({ el: it.el, b: it.b }); continue; }
     const nx = items[i + 1], pv = items[i - 1];
     let members = null, figFirst = true;

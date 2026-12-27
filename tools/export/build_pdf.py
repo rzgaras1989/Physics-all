@@ -151,7 +151,7 @@ TPL = '''<!doctype html><html lang="ckb" dir="rtl"><head><meta charset="utf-8"><
 .f1{position:absolute;top:7mm;bottom:7mm;left:calc(var(--tl) - 4mm);right:calc(var(--tr) - 4mm);border:1.3pt solid var(--b);border-radius:2.6mm}
 .f2{position:absolute;top:8.3mm;bottom:8.3mm;left:calc(var(--tl) - 2.7mm);right:calc(var(--tr) - 2.7mm);border:.45pt solid var(--a);border-radius:1.6mm}
 .hd{position:absolute;top:9.7mm;left:var(--tl);right:var(--tr);height:6.2mm;display:flex;align-items:center;gap:3mm;direction:rtl;font-weight:900;font-size:12.5px;color:var(--a);border-bottom:1.1pt solid var(--b);padding-bottom:.6mm}
-.hd .t{white-space:nowrap}.hd .m{color:#17233d;white-space:nowrap}.hd .sp{flex:1}.hd .r{font-size:11.5px;color:#55627f;font-weight:800;white-space:nowrap}
+.hd .t{white-space:nowrap}.hd .m{color:#17233d;white-space:nowrap}.hd .sp{flex:1}.hd .r{font-size:12px;color:#1a2540;font-weight:900;white-space:nowrap}
 .hd .bd{background:var(--gold);color:#17233d;border-radius:99px;padding:0 .8em;font-size:11.5px}
 .ft{position:absolute;bottom:9.5mm;left:var(--tl);right:var(--tr);height:6.2mm;border-top:1.1pt solid var(--b);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;color:var(--a);padding-top:.4mm}
 .num{position:absolute;left:0;top:50%;transform:translateY(-44%);min-width:8mm;height:6mm;padding:0 2.4mm;border-radius:99px;background:var(--a);color:#fff;font:800 12.5px "Vazirmatn",sans-serif;display:flex;align-items:center;justify-content:center}

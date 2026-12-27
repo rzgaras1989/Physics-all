@@ -17,5 +17,6 @@ for p in sorted(glob.glob(f'{src}/s*.json') + glob.glob(f'{src}/k*.json')):
     import solfill; d['blocks'] = solfill.apply(d['blocks'])
     d['blocks'] = solcenter.apply(d['blocks'])
     import tidycol; d['blocks'] = tidycol.apply(d['blocks'])
+    import layout11; d['blocks'] = layout11.apply(d['blocks'], sid)
     json.dump({'blocks': d['blocks'], 'toc': d['toc']}, open(f'{dst}/{outname}.json', 'w'), ensure_ascii=False)
     print(sid, len(d['blocks']))

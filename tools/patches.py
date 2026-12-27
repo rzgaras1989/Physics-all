@@ -489,4 +489,8 @@ def apply(blocks, orig_pred=None):
                     for c in row: c['kids'] = walk(c.get('kids', []))
             out.append(b)
         return out
-    return walk(blocks), done
+    out = walk(blocks)
+    # the numbers / labels that were typed below the old lizard pictures are part of the new drawings (f_k1_01): drop them with the picture
+    if 'k1-01' in done:
+        out = [b for b in out if b.get('id') not in ('k1-0012', 'k1-0013')]
+    return out, done

@@ -64,6 +64,14 @@ a{color:inherit;text-decoration:none}
 .frow>.ffig{flex:none}
 .frow .ffig .b-img{margin:.15em 0;max-width:none;width:100%}
 .qunit{break-inside:avoid;page-break-inside:avoid}
+.pbk{break-before:page!important;page-break-before:always!important}
+.b-seq.kt{break-inside:avoid;page-break-inside:avoid}
+/* grade 11, part 1 (page-by-page layout of the book: layout11.py): a little tighter so page 1 holds the table */
+.g11-k1 .b-tbl td{padding:.15em .45em}
+.g11-k1 .frow{margin:.12em 0}
+.g11-k1 .b-tw{break-inside:avoid;page-break-inside:avoid}
+.g11-k1 .b-grp{margin:.3em 0}
+.g11-k1 .b-grp .b-img{margin:.15em auto}
 .b-p.nb{break-inside:avoid;page-break-inside:avoid}
 /* Sarchia Jihad mode: body 13 pt, headings 15 pt */
 @font-face{font-family:"S Jihad";src:url("/export/fonts/SarchiaJihad.ttf")}

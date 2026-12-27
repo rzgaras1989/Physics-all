@@ -615,7 +615,7 @@ def do_box(b, cont, ctx, title=False):
     c = t.cell(0, 0)
     set_col_width(t, [ctx.width_cm])
     tcpr = c._tc.get_or_add_tcPr(); tcpr.append(el('w:shd', val='clear', color='auto', fill=bg))
-    cell_borders(c, bd, 24 if title else 12); cell_margins(c, 110, 110, 180, 180); tc_sort(c)
+    cell_borders(c, bd, 24 if title else 12); cell_margins(c, 60 if title else 110, 60 if title else 110, 180, 180); tc_sort(c)
     mark_fresh(c)
     sub = copy.copy(ctx); sub.width_cm = ctx.width_cm - 0.8
     if title: sub.title_mode = True
@@ -679,11 +679,11 @@ def do_tbl(b, cont, ctx):
             ci += cs
             bg = hexcol((cdef.get('bg') or [None])[0], 'FFFFFF')
             cell._tc.get_or_add_tcPr().append(el('w:shd', val='clear', color='auto', fill=bg))
-            cell_borders(cell, th[1], 6); cell_margins(cell, 50, 50, 90, 90)
+            cell_borders(cell, th[1], 6); cell_margins(cell, 50 if not b.get('sz') else 25, 50 if not b.get('sz') else 25, 90, 90)
             tcpr = cell._tc.get_or_add_tcPr(); tcpr.append(el('w:vAlign', val='center'))
             tc_sort(cell)
             mark_fresh(cell)
-            sub = copy.copy(ctx); sub.width_cm = max(1.2, cw * cs - 0.4); sub.size = BASE - 1
+            sub = copy.copy(ctx); sub.width_cm = max(1.2, cw * cs - 0.4); sub.size = b.get('sz') or (BASE - 1)
             render(cdef.get('kids', []), cell, sub)
             fill_cell_end(cell)
     spacer(cont)
@@ -759,6 +759,9 @@ def plan(blocks, ctx):
     items = []; i = 0; n = len(blocks)
     while i < n:
         b = blocks[i]
+        if b['t'] == 'seq' and b.get('side') and ctx.width_cm > 10 and pic_dims(b['kids'][0]['id'], ctx) is not None:
+            fig = dict(b['kids'][0]); fig['_frac'] = b['side'] if 0 < b['side'] < 1 else 0.44      # layout11.py: a figure to the left of the blocks that follow it
+            items.append(('row', fig, b['kids'][1:], True)); i += 1; continue
         if is_small(b) and ctx.width_cm > 10:
             d = pic_dims(b['id'], ctx, ctx.width_cm * 0.44)
             nx = blocks[i + 1] if i + 1 < n else None
@@ -794,7 +797,7 @@ def unit_keep(items):
 
 
 def do_row(fig, ps, fig_first, cont, ctx):
-    wcm, hcm = pic_dims(fig['id'], ctx, ctx.width_cm * 0.44)
+    wcm, hcm = pic_dims(fig['id'], ctx, ctx.width_cm * fig.get('_frac', 0.44))
     fw = wcm + 0.6; tw = ctx.width_cm - fw
     t = make_table(cont, 1, 2, ctx.width_cm)
     set_col_width(t, [tw, fw])
@@ -835,6 +838,18 @@ def keep_next_on(elems):
             if ppr.find(qn('w:keepNext')) is None: ppr.append(el('w:keepNext'))
 
 
+def page_break_before(elems):
+    """the first paragraph of the first element begins a new page (layout flag pb)"""
+    for e in elems:
+        p = e if e.tag == qn('w:p') else next(e.iter(qn('w:p')), None)
+        if p is None: continue
+        ppr = p.find(qn('w:pPr'))
+        if ppr is None:
+            ppr = OxmlElement('w:pPr'); p.insert(0, ppr)
+        if ppr.find(qn('w:pageBreakBefore')) is None: ppr.append(el('w:pageBreakBefore'))
+        return
+
+
 def render(blocks, cont, ctx, flow=False):
     if flow:
         items = plan(blocks, ctx)
@@ -844,8 +859,12 @@ def render(blocks, cont, ctx, flow=False):
             if it[0] == 'row': do_row(it[1], it[2], it[3], cont, ctx)
             else: render_one(it[1], cont, ctx)
             if idx in keep: keep_next_on(_new_children(cont, n0, fresh))
+            if it[0] == 'blk' and it[1].get('pb'): page_break_before(_new_children(cont, n0, fresh))
         return
-    for b in blocks: render_one(b, cont, ctx)
+    for b in blocks:
+        n0 = _count(cont); fresh = getattr(cont, '_fresh', False)
+        render_one(b, cont, ctx)
+        if b.get('pb'): page_break_before(_new_children(cont, n0, fresh))
 
 
 def render_one(b, cont, ctx):
@@ -861,7 +880,12 @@ def render_one(b, cont, ctx):
         elif t == 'grp':
             if any(k['t'] == 'box' for k in b['kids']): render(b['kids'], cont, ctx)
             else: do_pic(b['id'], cont, ctx)
-        elif t in ('seq',): render(b['kids'], cont, ctx)
+        elif t in ('seq',):
+            n0 = _count(cont); fresh = getattr(cont, '_fresh', False)
+            render(b['kids'], cont, ctx)
+            if b.get('keep'):                                    # layout flag: the kids stay on one page
+                new = _new_children(cont, n0, fresh)
+                keep_next_on(new[:-1])
         elif t == 'note':
             render(b.get('kids', []), cont, ctx)
         elif t == 'hr':
@@ -962,7 +986,7 @@ def furniture(sec, sid, th, kick, sub='', title=None, numbered=True):
     else:
         add_run(hc[1], title, color='17233D', bold=True, size=SMALL - 1)
     hc[1].alignment = WD_ALIGN_PARAGRAPH.CENTER
-    add_run(hc[2], 'ئامادەکردنی م. ڕزگار سعید', color='55627F', bold=True, size=SMALL - 2)
+    add_run(hc[2], 'ئامادەکردنی م. ڕزگار سعید', color='1A2540', bold=True, size=SMALL - 1.5)
     hc[2].alignment = WD_ALIGN_PARAGRAPH.RIGHT        # in a right-to-left paragraph "right" is the end = the left edge of the page
     tiny_tail(sec.header, ht)
     # ---- footer

@@ -162,7 +162,7 @@ def f_k1_08():          # position-time curve x = 2 t^2 with the secant AB and t
     return S
 
 
-def _ruler(S, ox, oy, w, lo, hi, lab, step=0):
+def _ruler(S, ox, oy, w, lo, hi, lab, step=0, z=10):
     S.pl([(ox, oy), (ox + w, oy), (ox + w, oy + 34), (ox, oy + 34)], f='#e3b46a', c='#8a5a1e', w=1.6, z=True, step=step)
     n = hi - lo
     unit = 1 if n <= 40 else 2
@@ -171,7 +171,7 @@ def _ruler(S, ox, oy, w, lo, hi, lab, step=0):
         big = v % lab == 0
         x = ox + k * w / n
         S.ln(x, oy, x, oy + (13 if big else 7), c='#5c3208', w=1.4, step=step)
-        if big and 0 < k < n: S.tx(x, oy + 29, _num('%d' % v), z=10, c='#5c3208', step=step)
+        if big and 0 < k < n: S.tx(x, oy + 29, _num('%d' % v), z=z, c='#5c3208', step=step)
 
 
 def f_k1_03():          # table 1-1 : displacement is positive (to the right) or negative (to the left)
@@ -230,6 +230,118 @@ def f_k1_21():          # a ball thrown up from the edge of a cliff : position a
         dy = -50 if t == 0 else -26
         S.sy(tx, y + dy, parts('%d {s}' % t), z=24, al=al, step=st)
         S.sy(tx, y + dy + 30, parts('v = %s {m/s}' % str(v).replace('-', '−')), z=24, al=al, step=st)
+    return S
+
+
+
+# ------------------------------------------------------------------------------------------------ the lizard (motion along a line)
+def lizard(S, cx, cy, sc=1.0, ang=0.0, step=0):
+    """a green lizard seen from above, heading along +x of its own frame (rotated by ang); about 140 units long at sc = 1"""
+    ca, sa = math.cos(ang), math.sin(ang)
+    T = lambda p: (cx + (p[0] * ca - p[1] * sa) * sc, cy + (p[0] * sa + p[1] * ca) * sc)
+    OUT, BODY, HI, DK = '#1b5e20', '#43a83a', '#7fd26a', '#14501a'
+    def wig(x):                                                     # the tail waves a little
+        return 5.0 * math.sin((x + 80) / 15.0) * min(1.0, max(0.0, (-12 - x) / 22.0))
+    def leg(a, b, c, toes):
+        S.pl([T(a), T(b), T(c)], c=OUT, w=7.6 * sc + 2.2, step=step)
+        S.pl([T(a), T(b), T(c)], c=BODY, w=7.6 * sc, step=step)
+        for t in toes: S.ln(*T(c), *T(t), c=OUT, w=3.2 * sc, step=step)
+    leg((24, -8), (35, -21), (47, -22), [(55, -27), (57, -21), (53, -17)])
+    leg((24, 8), (14, 21), (26, 26), [(33, 31), (35, 25), (29, 21)])
+    leg((-18, -9), (-30, -21), (-17, -27), [(-11, -33), (-9, -27), (-12, -22)])
+    leg((-18, 9), (-8, 22), (-24, 27), [(-27, 34), (-21, 33), (-17, 28)])
+    top = [(-80, 0.5), (-64, -1.5), (-48, -4), (-32, -7.5), (-17, -11), (-2, -12.5), (12, -12.5), (24, -11), (34, -9), (43, -8), (50, -6.5), (56, -3), (60, 0)]
+    bot = [(60, 0), (56, 3), (50, 6.5), (43, 8), (34, 9), (24, 11), (12, 12.5), (-2, 12.5), (-17, 11), (-32, 7.5), (-48, 4), (-64, 1.5), (-80, 0.5)]
+    tp = [(x, y + wig(x)) for x, y in top]; bp = [(x, y + wig(x)) for x, y in bot]
+    pts = smooth(tp, 5) + smooth(bp, 5)[1:]
+    S.pl([T(q) for q in pts], f=BODY, c=OUT, w=2.8 * sc + 1.0, z=True, step=step)
+    # lighter back and dark spots
+    back = smooth([(-52, wig(-52)), (-36, -2 + wig(-36)), (-18, -6), (0, -6.5), (18, -5.5), (36, -4.5), (46, -3)], 4)
+    back2 = smooth([(46, 3), (36, 4.5), (18, 5.5), (0, 6.5), (-18, 6), (-36, 2 + wig(-36)), (-52, wig(-52))], 4)
+    S.pl([T(q) for q in back + back2], f=HI, c=None, w=0, z=True, step=step)
+    for k, x in enumerate(range(-46, 40, 13)):
+        y = (-3.6 if k % 2 == 0 else 3.6) + wig(x) * 0.5
+        S.ci(*T((x, y)), 2.6 * sc, f=DK, c=None, w=0, step=step)
+    S.ln(*T((-70, wig(-70))), *T((-24, wig(-24))), c=DK, w=2.2 * sc, step=step)
+    for sgn in (-1, 1):                                               # eyes and nostrils
+        S.ci(*T((47, sgn * 5.2)), 3.1 * sc, f='#fffbe6', c=OUT, w=1.2, step=step)
+        S.ci(*T((48, sgn * 5.2)), 1.7 * sc, f='#111111', c=None, w=0, step=step)
+        S.ci(*T((57, sgn * 1.8)), 0.9 * sc, f=DK, c=None, w=0, step=step)
+
+
+def _rock(S, pts, step=0):
+    S.pl(pts, f='#9c99a6', c='#5d5a68', w=2.4, z=True, step=step)
+
+
+def _wood(S, x0, y0, x1, y1):
+    S.pl([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], f='#e8b878', c='#8a5a1e', w=2.2, z=True)
+
+
+def f_k1_01():          # a lizard crawls along a ruler (0 ... 100): the initial and the final position, the displacement
+    S = Sc(700, 306, 1.7)
+    X = lambda v: 50 + 6.0 * v
+    xi, xf = X(24), X(85)
+    S.w = 460
+    dy = -26
+    # the stone ledge
+    top = [(14, 178), (40, 168), (74, 173), (108, 163), (146, 171), (182, 162), (222, 170), (262, 163), (302, 171), (342, 164), (382, 172), (422, 163), (462, 170), (502, 162), (542, 169), (582, 163), (622, 171), (660, 164), (686, 172)]
+    _rock(S, [(x, y + dy) for x, y in top] + [(686, 200 + dy), (14, 200 + dy)])
+    for (a, b, c_) in ((60, 186, 14), (190, 190, 10), (330, 187, 13), (470, 190, 11), (600, 186, 12)):
+        S.pl([(a - c_, b + dy), (a, b - 5 + dy), (a + c_, b - 1 + dy), (a + c_ - 3, b + 4 + dy), (a - c_ + 4, b + 5 + dy)], f='#7f7c8b', c=None, w=0, z=True)
+    # the ruler 0 ... 100
+    _wood(S, 30, 204 + dy, 670, 262 + dy)
+    for k in range(0, 101):
+        x = X(k)
+        big = k % 10 == 0
+        S.ln(x, 204 + dy, x, 204 + dy + (22 if big else (14 if k % 5 == 0 else 8)), c='#5c3208', w=2.2 if big else 1.4)
+        if big: S.tx(x, 252 + dy, _num('%d' % k), z=19, c='#4a2808')
+    # the first position
+    lizard(S, xi, 142 + dy, 1.0, 0.0, step=1)
+    S.ln(xi, 52, xi, 120 + dy, c='ink', w=2, d=[7, 5], step=1)
+    S.ar(xi, 276, xi, 246, c='ink', w=3.2, h=14, step=1)
+    S.sy(xi, 300, parts('x_i'), z=25, step=1)
+    # the motion
+    S.ar(xi + 46, 286, xf - 46, 286, c='#d6261f', w=9, h=26, step=2)
+    # the last position
+    lizard(S, xf, 142 + dy, 1.0, 0.0, step=3)
+    S.ln(xf, 52, xf, 120 + dy, c='ink', w=2, d=[7, 5], step=3)
+    S.ar(xf, 276, xf, 246, c='ink', w=3.2, h=14, step=3)
+    S.sy(xf, 300, parts('x_f'), z=25, step=3)
+    # the displacement
+    S.dm(xi, 54, xf, 54, c='ink', w=2.6, step=4)
+    S.sy((xi + xf) / 2, 36, parts('Δx'), z=27, step=4)
+    return S
+
+
+def f_k1_02():          # a lizard climbs along a vertical ruler (0 ... 100)
+    S = Sc(380, 590, 1.7)
+    S.w = 200
+    Y = lambda v: 552 - 5.0 * v
+    yi, yf = Y(24), Y(85)
+    # the stone wall at the right of the ruler
+    rt = [(176, 26), (214, 36), (236, 66), (222, 104), (240, 146), (226, 190), (238, 236), (224, 284), (240, 330), (226, 378), (238, 424), (224, 470), (240, 516), (226, 568)]
+    _rock(S, [(176, 26)] + rt[1:] + [(176, 568)])
+    for (a, b, c_) in ((200, 80, 11), (214, 210, 9), (198, 300, 12), (212, 395, 10), (200, 500, 12)):
+        S.pl([(a - 4, b - c_), (a + 6, b - 4), (a + 4, b + c_), (a - 6, b + 6)], f='#7f7c8b', c=None, w=0, z=True)
+    # the ruler
+    _wood(S, 96, 28, 176, 570)
+    for k in range(0, 101):
+        y = Y(k)
+        big = k % 10 == 0
+        S.ln(176, y, 176 - (22 if big else (14 if k % 5 == 0 else 8)), y, c='#5c3208', w=2.2 if big else 1.4)
+        if big: S.tx(150, y + 7, _num('%d' % k), z=22, al='r', c='#4a2808')
+    # the first and the last position
+    lizard(S, 207, yi, 0.95, -math.pi / 2, step=1)
+    S.ar(52, yi, 100, yi, c='ink', w=3.2, h=14, step=1)
+    S.sy(44, yi + 9, parts('y_i'), z=30, al='r', step=1)
+    S.ar(78, yi - 34, 78, yf + 40, c='#d6261f', w=9, h=26, step=2)
+    lizard(S, 207, yf, 0.95, -math.pi / 2, step=3)
+    S.ar(52, yf, 100, yf, c='ink', w=3.2, h=14, step=3)
+    S.sy(44, yf + 9, parts('y_f'), z=30, al='r', step=3)
+    # the displacement
+    S.ln(246, yf, 300, yf, c='ink', w=2, step=4); S.ln(246, yi, 300, yi, c='ink', w=2, step=4)
+    S.dm(292, yf, 292, yi, c='ink', w=2.6, step=4)
+    S.sy(306, (yf + yi) / 2 + 10, parts('Δy'), z=30, al='l', step=4)
     return S
 
 
