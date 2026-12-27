@@ -7,6 +7,7 @@ from docx import Document
 from docx.shared import Pt, Mm, Cm, RGBColor, Emu
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.enum.section import WD_SECTION
+from docx.enum.text import WD_BREAK
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.oxml.ns import qn
 from docx.oxml import OxmlElement, parse_xml
@@ -998,7 +999,9 @@ def render(blocks, cont, ctx, flow=False):
             n0 = _count(cont); fresh = getattr(cont, '_fresh', False)
             fb = _first_block(it)
             if PM:
-                if fb.get('pg') is not None or cur is None:
+                if cur is not None and len(units) == 1 and not cur[2] and fb.get('pg') is not None:
+                    cur[0] = fb.get('pg'); cur[2] = True                  # the part title box / lesson heading before the first page start belong to that first page
+                elif fb.get('pg') is not None or cur is None:
                     cur = [fb.get('pg') if fb.get('pg') is not None else fb.get('upg'), [], fb.get('pg') is not None]
                     units.append(cur)
             if it[0] == 'row': do_row(it[1], it[2], it[3], cont, ctx)
@@ -1481,7 +1484,15 @@ def main():
         f0 = d[0]
         kick = ptxt(f0['kids'][0]['h']) if f0.get('t') == 'box' else ''
         sub = ptxt(f0['kids'][1]['h']) if f0.get('t') == 'box' and len(f0['kids']) > 1 else ''
-        if n > 0 or front: sec = doc.add_section(WD_SECTION.ODD_PAGE if n > 0 else WD_SECTION.NEW_PAGE)   # every part starts on an odd page (a blank page fills the gap)
+        gap = 0
+        if PM and n > 0 and front:                    # page map: the reference book has a blank page where a part ended on an odd page -> the same blank page here (LibreOffice ignores the odd-page section break, Word keeps it)
+            pg_of = lambda sx: [x['pg'] for x in PM['starts'] if x['sid'] == sx]
+            if pg_of(sid) and pg_of(secs[n - 1]): gap = max(0, min(pg_of(sid)) - max(pg_of(secs[n - 1])) - 1)
+            for _ in range(gap):                         # a blank page: one tiny paragraph that starts a new page (a trailing page-break paragraph could itself be pushed onto an extra page)
+                bq = doc.add_paragraph(); bq.paragraph_format.space_after = Pt(0); bq.paragraph_format.space_before = Pt(0)
+                bq.paragraph_format.page_break_before = True
+                rq = bq.add_run('\u00a0'); rq.font.size = Pt(1)
+        if n > 0 or front: sec = doc.add_section((WD_SECTION.NEW_PAGE if gap or PM else WD_SECTION.ODD_PAGE) if n > 0 else WD_SECTION.NEW_PAGE)   # every part starts on an odd page (a blank page fills the gap)
         page_setup(sec)
         pth = partpal.hexs(partpal.part(grade, sid))
         furniture(sec, sid, pth, kick, sub)

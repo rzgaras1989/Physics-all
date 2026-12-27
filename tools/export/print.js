@@ -179,7 +179,7 @@ function flow(items) {
 // every unit (the blocks between two `pg` marks) is wrapped, begins a new page, and is scaled with CSS zoom until it fits the page's text area
 function fitUnits(items) {
   if (!items.some((x) => x.b.pg !== undefined)) return [];
-  const HMAX = 262.3 * 96 / 25.4 - 10;                       // text area of the A4 page (17.5 + 17.2 mm margins) in CSS px, minus a little reserve
+  const HMAX = 262.3 * 96 / 25.4 - 18;                       // text area of the A4 page (17.5 + 17.2 mm margins) in CSS px, minus a little reserve
   const ZMIN = 0.42;
   const unitOf = (el) => { if (el.dataset && el.dataset.u !== undefined) return +el.dataset.u; const c = el.querySelector('[data-u]'); return c ? +c.dataset.u : null; };
   const groups = [];
