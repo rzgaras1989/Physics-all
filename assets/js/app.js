@@ -662,7 +662,7 @@ function openSettings() {
   body.querySelector('.fsb').onclick = async () => {
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
-      else { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); try { await window.screen.orientation.lock('portrait'); } catch {} }
+      else { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await lockOrientation(); }
     } catch { toast('ئەم وێبگەڕە شاشەی پڕ پشتگیری ناکات'); }
   };
   body.querySelector('.lockbtn2')?.addEventListener('click', async () => {
@@ -772,12 +772,23 @@ async function route() {
 }
 addEventListener('hashchange', route);
 
+// ------------------------------------------------------------------ screen orientation
+// A phone stays upright (the book is read in portrait). A tablet turns freely: the solution board uses the wide screen
+// (page in the middle, the controls in a column beside it).
+const isTabletScreen = () => Math.min(screen.width, screen.height) >= 600;
+async function lockOrientation() {
+  try {
+    if (isTabletScreen()) window.screen.orientation?.unlock?.();
+    else await window.screen.orientation?.lock?.('portrait');
+  } catch {}
+}
+
 // ------------------------------------------------------------------ boot
 (async function boot() {
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register(BASE + 'sw.js').catch(() => {});
   }
-  try { await window.screen.orientation?.lock?.('portrait'); } catch {}
+  await lockOrientation();
   if (session.get()) {
     startPolling();
     fetchEdits(true).then(() => { if (current === 'home' || current === 'reader') refreshContent(); }).catch(() => {});

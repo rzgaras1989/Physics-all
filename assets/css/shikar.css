@@ -39,8 +39,8 @@ html:has(body.sk-open){overflow:hidden}
 .sk-x2 .ic{width:17px;height:17px}
 
 .sk-app{position:absolute;inset:0;overflow:hidden;background:#0f1628}
-.sk-stage{position:absolute;left:0;right:0;top:0;height:var(--ch,100%);background:#0f1628;overflow:hidden}
-.sk-cv{position:absolute;left:50%;top:0;transform:translateX(-50%);display:block;touch-action:none;background:#343c52}
+.sk-stage{position:absolute;left:0;right:var(--deckw,0px);top:0;height:var(--ch,100%);background:#0f1628;overflow:hidden}
+.sk-cv{position:absolute;left:50%;top:var(--cvt,0px);transform:translateX(-50%);display:block;touch-action:none;background:#343c52}
 .sk-toast{z-index:10;position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:none;max-width:min(92%,460px);padding:9px 14px;border-radius:14px;background:rgba(16,22,40,.92);color:#fff;font-size:13.5px;line-height:1.7;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.4)}
 .sk-ready{z-index:10;position:absolute;inset:auto 12px 14px 12px;display:none;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;padding:12px;border-radius:16px;background:rgba(16,22,40,.95);box-shadow:0 10px 30px rgba(0,0,0,.5)}
 .sk-ready span{font-weight:800;color:#8cf0b4}
@@ -161,6 +161,10 @@ html:has(body.sk-open){overflow:hidden}
 .sk-simb{position:absolute;top:calc(env(safe-area-inset-top) + 8px);left:50px;width:34px;height:34px;border-radius:50%;border:0;background:rgba(16,22,40,.55);color:#fff;display:inline-flex;align-items:center;justify-content:center;padding:0}
 .sk-simb svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .sk.clean .sk-simb{display:none}
+.sk-lay{position:absolute;top:calc(env(safe-area-inset-top) + 8px);left:92px;width:34px;height:34px;border-radius:50%;border:0;background:rgba(16,22,40,.55);color:#fff;display:inline-flex;align-items:center;justify-content:center;padding:0}
+.sk-lay svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sk-lay[data-pref=auto]::after{content:"A";position:absolute;right:-3px;bottom:-3px;min-width:14px;height:14px;border-radius:7px;background:#ffe27a;color:#111;font:800 9px/14px system-ui,sans-serif;text-align:center}
+.sk.clean .sk-lay,.sk-app.recing .sk-lay{display:none}
 .sk-sim{position:absolute;z-index:6;display:flex;flex-direction:column;background:#000;border-radius:14px;overflow:hidden;box-shadow:0 10px 34px rgba(0,0,0,.55),0 0 0 2px rgba(255,255,255,.55);direction:ltr}
 .sk-sim .bar{flex:0 0 30px;display:flex;align-items:center;gap:2px;padding:0 4px 0 10px;background:linear-gradient(#26325a,#1a2340);color:#fff;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
 .sk-sim .bar .t{flex:1;min-width:0;font-weight:700;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl;text-align:right;opacity:.9}
@@ -182,3 +186,60 @@ html:has(body.sk-open){overflow:hidden}
 .sk-simbox .it .op b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sk-simbox .it .op small{opacity:.6;flex:0 0 auto}
 .sk-simbox .it .dl{flex:0 0 44px;height:44px;border:0;border-radius:12px;background:#3a2330;color:#ff9aa8}
+
+
+/* ================= screen layouts =================
+   stack (phone / portrait): page on top, control deck below (the rules above)
+   .side (tablet / landscape): page at the full height, the deck is a column beside it
+   .big  (tablet size): bigger buttons                                                         */
+.sk-app.side .sk-stage{height:100%}
+.sk-app.side .sk-tb{left:auto;top:0;right:0;bottom:0;width:var(--deckw);height:auto;border-top:0;border-left:1px solid rgba(255,255,255,.1);background:linear-gradient(90deg,#141c36,#1a2340);justify-content:center;gap:16px;padding:14px 14px calc(env(safe-area-inset-bottom) + 14px);overflow-y:auto;overscroll-behavior:contain}
+.sk-app.side .sk-tb .r1{flex-direction:column;align-items:stretch;gap:12px;max-width:none;margin:0}
+.sk-app.side .sk-tb .r2{flex-wrap:wrap;justify-content:center;gap:10px 6px;max-width:none;margin:0}
+.sk-app.side .sk-tb .spd{align-self:center}
+.sk-app.side .sk-tb .skw{width:100%;flex:0 0 auto}
+.sk-app.side .sk-tb .clrs{flex:0 0 100%;justify-content:center;gap:12px}
+.sk-app.side .sk-tb .sep{display:none}
+.sk-app.side .sk-tb .gap{display:block;flex:0 0 100%;order:8;min-width:0;height:0}
+.sk-app.side .sk-tb .rec{order:9}
+.sk-app.side .sk-fonts{right:var(--deckw);bottom:12px}
+.sk-app.side .sk-rp,.sk-app.side.peek .sk-rp{left:calc((100% - var(--deckw)) / 2);bottom:16px}
+.sk-app.side .sk-toast{bottom:84px}
+.sk-app.side .sk-hold{bottom:84px}
+
+.sk-app.big .sk-close,.sk-app.big .sk-simb,.sk-app.big .sk-lay{width:42px;height:42px}
+.sk-app.big .sk-simb{left:58px}
+.sk-app.big .sk-lay{left:108px}
+.sk-app.big .sk-close .ic,.sk-app.big .sk-simb svg,.sk-app.big .sk-lay svg{width:23px;height:23px}
+.sk-app.big .sk-tb{gap:10px}
+.sk-app.big .sk-tb .r1,.sk-app.big .sk-tb .r2{max-width:780px}
+.sk-app.big .sk-tb button{height:46px;min-width:42px;padding:0 6px;border-radius:14px}
+.sk-app.big .sk-tb svg{width:24px;height:24px}
+.sk-app.big .sk-tb .spd button{width:48px;height:48px;min-width:48px;font-size:27px}
+.sk-app.big .sk-tb .spd .spv{min-width:74px;font-size:17px}
+.sk-app.big .sk-tb .clr{width:32px;height:32px;min-width:32px;border-radius:50%}
+.sk-app.big .sk-tb .rec{width:60px;height:60px;min-width:60px;border-radius:50%}
+.sk-app.big .sk-tb .rec::after{width:20px;height:20px}
+.sk-app.big .sk-tb .tm{font-size:12.5px;min-width:36px}
+.sk-app.big .sk-tb input[type=range]{height:34px}
+.sk-app.big .sk-start{height:64px;padding:0 34px;font-size:21px}
+.sk-app.big .sk-fonts .fchip{height:46px;min-width:76px}
+.sk-app.big .sk-fonts .fchip span{font-size:21px}
+.sk-app.big .sk-toast{font-size:15px}
+
+/* very narrow phones: the second row must not run past the edge */
+@media (max-width:344px){
+  .sk-tb{padding-left:6px;padding-right:6px}
+  .sk-tb .r2{gap:3px}
+  .sk-tb button{min-width:28px;padding:0 2px;height:36px}
+  .sk-tb svg{width:19px;height:19px}
+  .sk-tb .clr{width:21px;height:21px;min-width:21px;border-width:2px}
+  .sk-tb .clrs{gap:3px}
+  .sk-tb .rec{width:40px;height:40px;min-width:40px}
+  .sk-tb .sep{display:none}
+  .sk-tb .spd button{width:36px;height:36px;min-width:36px}
+  .sk-tb .spd .spv{min-width:50px}
+}
+@media (max-height:340px){
+  .sk-app:not(.side) .sk-tb{padding-top:5px;padding-bottom:5px;gap:4px}
+}

@@ -20,6 +20,8 @@ const SVG = {
   gauge: '<svg viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 2M9.5 2.5h5"/></svg>',
   step: '<svg viewBox="0 0 24 24"><path d="M9 4v11M15 4v11"/><path d="M4 20h16"/></svg>',
   play: '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z" fill="currentColor" stroke="none"/></svg>',
+  tab: '<svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.2"/><path d="M16 5v14"/></svg>',
+  phone: '<svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M7 16.5h10"/></svg>',
   more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>',
 };
 const STAGES = { font: 'فۆنتەکان…', layout: 'دانانی بابەتەکە…', images: 'وێنەکان…', snap: 'دابەشکردن بە سەر پەڕەکاندا…', raster: 'کێشانی پەڕە', pen: 'دیاریکردنی جووڵەی قەڵەم' };
@@ -211,6 +213,7 @@ function mountPlayer(host, P, title, onClose, onFont) {
       <div class="sk-ready"><span>ڤیدیۆکە ئامادەیە</span><button class="go" data-a="save">پاشەکەوت</button><button class="go2" data-a="share">${icon('share')} ناردن</button></div>
       <button class="sk-close" aria-label="داخستن">${icon('close')}</button>
       <button class="sk-simb" aria-label="ئەنیمەیشن">${simIcon}</button>
+      <button class="sk-lay" aria-label="شێوازی شاشە (مۆبایل / تابلێت)" data-pref="auto"></button>
     </div>
     <div class="sk-fonts" hidden>${fontChips(P.font)}</div>
     <div class="sk-rp"><b class="sk-badge">● 00:00</b><button class="rpause" aria-label="وەستاندنی تۆمار"></button><button class="rstop" aria-label="کۆتایی تۆمار"></button><button class="rtb" aria-label="ئامرازەکان">${SVG.more}</button></div>
@@ -610,18 +613,56 @@ function mountPlayer(host, P, title, onClose, onFont) {
   q('.clear').onclick = () => { cs().length = 0; dirty = true; };
   q('.fontb').onclick = () => { const f = q('.sk-fonts'); f.hidden = !f.hidden; q('.fontb').classList.toggle('on', !f.hidden); };
   $$('.fchip', wrap).forEach((b) => b.onclick = () => { if (b.dataset.font !== P.font) onFont?.(b.dataset.font); else { q('.sk-fonts').hidden = true; q('.fontb').classList.remove('on'); } });
+  // ---------- screen layout: two arrangements, picked from the screen (or by the button at the top)
+  //   mobile / portrait : the page on top at full width, the control deck under it
+  //   tablet / landscape: the page at the full height of the screen, the control deck as a column beside it
+  const LAYS = ['auto', 'phone', 'tablet'];
+  const LAY_NAME = { auto: 'خۆکار', phone: 'مۆبایل', tablet: 'تابلێت' };
+  let layPref = (() => { try { const v = localStorage.getItem('pa.sklay'); return LAYS.includes(v) ? v : 'auto'; } catch (e) { return 'auto'; } })();
+  let lastNeed = 120;
   function fit() {
-    // the page sits on top at full width; the control deck takes the rest of the screen below it
-    const tb = getComputedStyle(q('.sk-tb'));
-    const need = 104 + parseFloat(tb.paddingTop) + parseFloat(tb.paddingBottom);
     const W = host.clientWidth, Hh = host.clientHeight;
-    const w = Math.max(120, Math.min(W, (Hh - need) * VW / VH)), ch = w * VH / VW;
+    if (!W || !Hh) return;
+    const small = Math.min(W, Hh);
+    const wFull = Hh * VW / VH;                                   // the page at the full height of the screen
+    const room = W - wFull;                                       // what is left beside it
+    const canSide = W > Hh * 1.02 && room >= 250;
+    const side = layPref !== 'phone' && canSide;
+    const big = layPref === 'phone' ? false : layPref === 'tablet' ? small >= 360 : small >= 600;
+    wrap.classList.toggle('side', side);
+    wrap.classList.toggle('big', big);
+    const lb = q('.sk-lay');
+    lb.dataset.pref = layPref;
+    const ic = side || big ? SVG.tab : SVG.phone;
+    if (lb._ic !== ic) { lb.innerHTML = ic; lb._ic = ic; }
+    let w, ch, top = 0, deckw = 0, deckh = 0;
+    if (side) {
+      deckw = Math.round(clamp(room - 24, 250, big ? 380 : 330));
+      w = Math.max(120, Math.min(W - deckw - 12, wFull));
+      ch = w * VH / VW;
+      top = Math.max(0, (Hh - ch) / 2);
+    } else {
+      // the deck needs the height of its two rows (measured, so bigger buttons on a tablet are counted too)
+      const tb = getComputedStyle(q('.sk-tb')), r1 = q('.r1').offsetHeight, r2 = q('.r2').offsetHeight;
+      if (r1 && r2) lastNeed = r1 + r2 + (parseFloat(tb.rowGap) || 6) + parseFloat(tb.paddingTop) + parseFloat(tb.paddingBottom) + 4;
+      w = Math.max(120, Math.min(W, (Hh - lastNeed) * VW / VH));
+      ch = w * VH / VW;
+      deckh = Hh - ch;
+    }
     cv.style.width = w + 'px';
     cv.style.height = ch + 'px';
-    host.style.setProperty('--ch', ch + 'px');
-    host.style.setProperty('--deckh', (Hh - ch) + 'px');
+    host.style.setProperty('--ch', (side ? Hh : ch) + 'px');
+    host.style.setProperty('--deckh', (side ? Hh : deckh) + 'px');
+    host.style.setProperty('--deckw', deckw + 'px');
+    host.style.setProperty('--cvt', top + 'px');
     dirty = true;
   }
+  q('.sk-lay').onclick = () => {
+    layPref = LAYS[(LAYS.indexOf(layPref) + 1) % LAYS.length];
+    try { localStorage.setItem('pa.sklay', layPref); } catch (e) { /* private mode */ }
+    fit();
+    say('شێوازی شاشە: ' + LAY_NAME[layPref] + (layPref === 'auto' ? ' (بەپێی شاشەکەت)' : ''), 2200);
+  };
   const ro = new ResizeObserver(fit);
   ro.observe(host);
   // full screen: the close button and the page label go, the toolbar stays

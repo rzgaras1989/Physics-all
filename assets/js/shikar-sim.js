@@ -90,12 +90,16 @@ export function mountSim(wrap, { cv, VW, VH }) {
   // like a landscape phone; 0 = the real size of the window (portrait). The window then scales it down to fit.
   const PRE = [800, 1000, 640, 0];
   let vpw = (() => { try { const g = localStorage.getItem('pa.simvw'), v = +g; return g != null && PRE.includes(v) ? v : 800; } catch (e) { return 800; } })();
-  const stW = () => stage.clientWidth, stH = () => stage.clientHeight;
+  // the window lives on the page itself (the part of the stage the recording shows), not on the dark margins beside it
+  const region = () => {
+    const a = stage.getBoundingClientRect(), c = cv.getBoundingClientRect();
+    return c.width > 20 && c.height > 20 ? { x: c.left - a.left, y: c.top - a.top, w: c.width, h: c.height } : { x: 0, y: 0, w: stage.clientWidth, h: stage.clientHeight };
+  };
   const clampRect = () => {
     if (!win) return;
-    const W = stW(), H = stH();
+    const R = region(), W = R.w, H = R.h;
     let w = Math.min(Math.max(win._w, 170), W), hh = Math.min(Math.max(win._h, 150), H);
-    const l = Math.min(Math.max(win._l, 0), W - w), t = Math.min(Math.max(win._t, 0), H - hh);
+    const l = Math.min(Math.max(win._l, R.x), R.x + W - w), t = Math.min(Math.max(win._t, R.y), R.y + H - hh);
     Object.assign(win.style, { left: l + 'px', top: t + 'px', width: w + 'px', height: hh + 'px' });
     win._l = l; win._t = t; win._w = w; win._h = hh;
     applyVp();
@@ -112,7 +116,7 @@ export function mountSim(wrap, { cv, VW, VH }) {
   }
   const place = (l, t, w, hh) => { win._l = l; win._t = t; win._w = w; win._h = hh; clampRect(); };
   const ro = new ResizeObserver(() => clampRect());
-  ro.observe(stage);
+  ro.observe(stage); ro.observe(cv);
 
   function closeWin() {
     if (!win) return;
@@ -126,8 +130,8 @@ export function mountSim(wrap, { cv, VW, VH }) {
     fr = $('iframe', win); vp = $('.vp', win);
     fr.srcdoc = withShim(html);
     stage.appendChild(win);
-    const W = stW(), H = stH(), w = Math.min(W - 16, 520), hh = vpw ? 30 + w * 9 / 16 : Math.min(H * .52, w * 1.05);
-    place((W - w) / 2, H - hh - 10, w, hh);
+    const R = region(), W = R.w, H = R.h, w = Math.min(W - 16, 520), hh = vpw ? 30 + w * 9 / 16 : Math.min(H * .52, w * 1.05);
+    place(R.x + (W - w) / 2, R.y + H - hh - 10, w, hh);
     // drag by the bar
     const bar = $('.bar', win);
     let drag = null;
@@ -154,7 +158,7 @@ export function mountSim(wrap, { cv, VW, VH }) {
     $('.rl', win).onclick = () => { const s = fr.srcdoc; fr.srcdoc = ''; setTimeout(() => { if (fr) fr.srcdoc = s; }, 60); };
     $('.fl', win).onclick = () => {
       if (big) { place(big.l, big.t, big.w, big.h); big = null; }
-      else { big = { l: win._l, t: win._t, w: win._w, h: win._h }; place(0, 0, stW(), stH()); }
+      else { big = { l: win._l, t: win._t, w: win._w, h: win._h }; const R = region(); place(R.x, R.y, R.w, R.h); }
     };
     toast('پەنجەرەکە بە ناونیشانەکەی ڕابکێشە و لە گۆشەی خوارەوە گەورەی بکە', 3500);
   }
